@@ -1,0 +1,451 @@
+import 'enums.dart';
+
+/// Bumped whenever the wire format changes incompatibly. The host refuses
+/// connections from a client with a different major version.
+const int protocolVersion = 1;
+
+/// Every frame is a JSON object with a `t` discriminator plus its own fields.
+/// Field names are deliberately terse: pointer motion is sent at up to 120 Hz
+/// and short keys keep each frame well inside a single TCP segment.
+
+// ---------------------------------------------------------------------------
+// Phone -> Host
+// ---------------------------------------------------------------------------
+
+/// A command sent from the phone to the PC.
+sealed class ClientMessage {
+  const ClientMessage();
+
+  Map<String, dynamic> toJson();
+
+  static ClientMessage fromJson(Map<String, dynamic> j) {
+    final t = j['t'];
+    if (t is! String) throw ProtocolError('frame is missing its "t" tag');
+    return switch (t) {
+      'hello' => Hello.fromJson(j),
+      'pair' => PairRequest.fromJson(j),
+      'mv' => MouseMove.fromJson(j),
+      'btn' => MouseButtonEvent.fromJson(j),
+      'clk' => MouseClick.fromJson(j),
+      'scr' => ScrollCommand.fromJson(j),
+      'sld' => SlideCommand.fromJson(j),
+      'vol' => VolumeCommand.fromJson(j),
+      'med' => MediaCommand.fromJson(j),
+      'ptr' => PointerCommand.fromJson(j),
+      'dnd' => DndCommand.fromJson(j),
+      'txt' => TypeText.fromJson(j),
+      'key' => KeyPress.fromJson(j),
+      'ping' => Ping.fromJson(j),
+      _ => throw ProtocolError('unknown client frame "$t"'),
+    };
+  }
+}
+
+/// First frame on every connection. A [token] from a previous pairing skips
+/// the PIN step; omitting it makes the host reply with [PairRequired].
+class Hello extends ClientMessage {
+  const Hello({
+    required this.deviceName,
+    required this.platform,
+    this.token,
+    this.version = protocolVersion,
+  });
+
+  final String deviceName;
+  final String platform;
+  final String? token;
+  final int version;
+
+  @override
+  Map<String, dynamic> toJson() => {
+        't': 'hello',
+        'name': deviceName,
+        'plat': platform,
+        'v': version,
+        if (token != null) 'tok': token,
+      };
+
+  factory Hello.fromJson(Map<String, dynamic> j) => Hello(
+        deviceName: j['name'] as String? ?? 'Unknown device',
+        platform: j['plat'] as String? ?? 'unknown',
+        token: j['tok'] as String?,
+        version: (j['v'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Answers the host's PIN challenge.
+class PairRequest extends ClientMessage {
+  const PairRequest({
+    required this.pin,
+    required this.deviceName,
+    required this.platform,
+  });
+
+  final String pin;
+  final String deviceName;
+  final String platform;
+
+  @override
+  Map<String, dynamic> toJson() => {
+        't': 'pair',
+        'pin': pin,
+        'name': deviceName,
+        'plat': platform,
+      };
+
+  factory PairRequest.fromJson(Map<String, dynamic> j) => PairRequest(
+        pin: j['pin'] as String? ?? '',
+        deviceName: j['name'] as String? ?? 'Unknown device',
+        platform: j['plat'] as String? ?? 'unknown',
+      );
+}
+
+/// Relative cursor motion in device-independent units. The host applies its
+/// own sensitivity and acceleration, so the phone sends raw deltas.
+class MouseMove extends ClientMessage {
+  const MouseMove(this.dx, this.dy);
+
+  final double dx;
+  final double dy;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'mv', 'x': dx, 'y': dy};
+
+  factory MouseMove.fromJson(Map<String, dynamic> j) => MouseMove(
+        (j['x'] as num?)?.toDouble() ?? 0,
+        (j['y'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+/// A button held down or released — the basis of drag.
+class MouseButtonEvent extends ClientMessage {
+  const MouseButtonEvent(this.button, {required this.pressed});
+
+  final MouseButton button;
+  final bool pressed;
+
+  @override
+  Map<String, dynamic> toJson() =>
+      {'t': 'btn', 'b': button.wire, 'd': pressed};
+
+  factory MouseButtonEvent.fromJson(Map<String, dynamic> j) =>
+      MouseButtonEvent(
+        MouseButton.fromWire(j['b'] as String? ?? 'l'),
+        pressed: j['d'] as bool? ?? false,
+      );
+}
+
+/// A complete press-and-release.
+class MouseClick extends ClientMessage {
+  const MouseClick(this.button, {this.count = 1});
+
+  final MouseButton button;
+
+  /// 2 for a double-click.
+  final int count;
+
+  @override
+  Map<String, dynamic> toJson() =>
+      {'t': 'clk', 'b': button.wire, if (count != 1) 'n': count};
+
+  factory MouseClick.fromJson(Map<String, dynamic> j) => MouseClick(
+        MouseButton.fromWire(j['b'] as String? ?? 'l'),
+        count: (j['n'] as num?)?.toInt() ?? 1,
+      );
+}
+
+/// Two-finger scrolling. Positive [dy] scrolls content downward.
+class ScrollCommand extends ClientMessage {
+  const ScrollCommand(this.dx, this.dy);
+
+  final double dx;
+  final double dy;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'scr', 'x': dx, 'y': dy};
+
+  factory ScrollCommand.fromJson(Map<String, dynamic> j) => ScrollCommand(
+        (j['x'] as num?)?.toDouble() ?? 0,
+        (j['y'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class SlideCommand extends ClientMessage {
+  const SlideCommand(this.action);
+
+  final SlideAction action;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'sld', 'a': action.wire};
+
+  factory SlideCommand.fromJson(Map<String, dynamic> j) =>
+      SlideCommand(SlideAction.fromWire(j['a'] as String? ?? 'next'));
+}
+
+class VolumeCommand extends ClientMessage {
+  const VolumeCommand(this.action, {this.level});
+
+  final VolumeAction action;
+
+  /// 0.0–1.0, required when [action] is [VolumeAction.set].
+  final double? level;
+
+  @override
+  Map<String, dynamic> toJson() =>
+      {'t': 'vol', 'a': action.wire, if (level != null) 'l': level};
+
+  factory VolumeCommand.fromJson(Map<String, dynamic> j) => VolumeCommand(
+        VolumeAction.fromWire(j['a'] as String? ?? 'up'),
+        level: (j['l'] as num?)?.toDouble(),
+      );
+}
+
+class MediaCommand extends ClientMessage {
+  const MediaCommand(this.action);
+
+  final MediaAction action;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'med', 'a': action.wire};
+
+  factory MediaCommand.fromJson(Map<String, dynamic> j) =>
+      MediaCommand(MediaAction.fromWire(j['a'] as String? ?? 'pp'));
+}
+
+/// Shows or hides the on-screen digital pointer. While it is visible the
+/// overlay tracks the cursor, so ordinary [MouseMove] frames steer it.
+class PointerCommand extends ClientMessage {
+  const PointerCommand({
+    required this.visible,
+    this.style = PointerStyle.dot,
+    this.size = 0.5,
+  });
+
+  final bool visible;
+  final PointerStyle style;
+
+  /// 0.0–1.0, scaled by the host into a sensible pixel radius.
+  final double size;
+
+  @override
+  Map<String, dynamic> toJson() =>
+      {'t': 'ptr', 'on': visible, 's': style.wire, 'sz': size};
+
+  factory PointerCommand.fromJson(Map<String, dynamic> j) => PointerCommand(
+        visible: j['on'] as bool? ?? false,
+        style: PointerStyle.fromWire(j['s'] as String? ?? 'dot'),
+        size: (j['sz'] as num?)?.toDouble() ?? 0.5,
+      );
+}
+
+/// Silences Windows notifications for the duration of a talk.
+class DndCommand extends ClientMessage {
+  const DndCommand({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'dnd', 'on': enabled};
+
+  factory DndCommand.fromJson(Map<String, dynamic> j) =>
+      DndCommand(enabled: j['on'] as bool? ?? false);
+}
+
+/// Types a literal string on the host, including non-ASCII characters.
+class TypeText extends ClientMessage {
+  const TypeText(this.text);
+
+  final String text;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'txt', 's': text};
+
+  factory TypeText.fromJson(Map<String, dynamic> j) =>
+      TypeText(j['s'] as String? ?? '');
+}
+
+class KeyPress extends ClientMessage {
+  const KeyPress(this.key);
+
+  final SpecialKey key;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'key', 'k': key.wire};
+
+  factory KeyPress.fromJson(Map<String, dynamic> j) =>
+      KeyPress(SpecialKey.fromWire(j['k'] as String? ?? 'esc'));
+}
+
+/// Round-trip probe; the host echoes [seq] back in a [Pong] so the app can
+/// display live latency.
+class Ping extends ClientMessage {
+  const Ping(this.seq);
+
+  final int seq;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'ping', 'n': seq};
+
+  factory Ping.fromJson(Map<String, dynamic> j) =>
+      Ping((j['n'] as num?)?.toInt() ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Host -> Phone
+// ---------------------------------------------------------------------------
+
+/// A reply or push sent from the PC to the phone.
+sealed class HostMessage {
+  const HostMessage();
+
+  Map<String, dynamic> toJson();
+
+  static HostMessage fromJson(Map<String, dynamic> j) {
+    final t = j['t'];
+    if (t is! String) throw ProtocolError('frame is missing its "t" tag');
+    return switch (t) {
+      'welcome' => Welcome.fromJson(j),
+      'pairreq' => const PairRequired(),
+      'pairfail' => PairFailed.fromJson(j),
+      'state' => HostState.fromJson(j),
+      'kbd' => KeyboardHint.fromJson(j),
+      'pong' => Pong.fromJson(j),
+      'err' => HostError.fromJson(j),
+      _ => throw ProtocolError('unknown host frame "$t"'),
+    };
+  }
+}
+
+/// Sent once the connection is authenticated. [token] is persisted by the app
+/// so future connections skip the PIN — the "pair once" behaviour.
+class Welcome extends HostMessage {
+  const Welcome({
+    required this.token,
+    required this.hostName,
+    required this.hostVersion,
+    this.version = protocolVersion,
+  });
+
+  final String token;
+  final String hostName;
+  final String hostVersion;
+  final int version;
+
+  @override
+  Map<String, dynamic> toJson() => {
+        't': 'welcome',
+        'tok': token,
+        'host': hostName,
+        'hv': hostVersion,
+        'v': version,
+      };
+
+  factory Welcome.fromJson(Map<String, dynamic> j) => Welcome(
+        token: j['tok'] as String? ?? '',
+        hostName: j['host'] as String? ?? 'PC',
+        hostVersion: j['hv'] as String? ?? '?',
+        version: (j['v'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// The host has no valid token for this device and is showing a PIN.
+class PairRequired extends HostMessage {
+  const PairRequired();
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'pairreq'};
+}
+
+class PairFailed extends HostMessage {
+  const PairFailed(this.reason, {this.attemptsLeft});
+
+  final PairFailure reason;
+  final int? attemptsLeft;
+
+  @override
+  Map<String, dynamic> toJson() => {
+        't': 'pairfail',
+        'r': reason.wire,
+        if (attemptsLeft != null) 'left': attemptsLeft,
+      };
+
+  factory PairFailed.fromJson(Map<String, dynamic> j) => PairFailed(
+        PairFailure.fromWire(j['r'] as String? ?? 'pin'),
+        attemptsLeft: (j['left'] as num?)?.toInt(),
+      );
+}
+
+/// Pushed whenever host-side state changes, so the phone's controls stay in
+/// sync with what the PC is actually doing.
+class HostState extends HostMessage {
+  const HostState({
+    required this.volume,
+    required this.muted,
+    required this.dndEnabled,
+    required this.pointerVisible,
+  });
+
+  /// 0.0–1.0.
+  final double volume;
+  final bool muted;
+  final bool dndEnabled;
+  final bool pointerVisible;
+
+  @override
+  Map<String, dynamic> toJson() => {
+        't': 'state',
+        'vol': volume,
+        'mute': muted,
+        'dnd': dndEnabled,
+        'ptr': pointerVisible,
+      };
+
+  factory HostState.fromJson(Map<String, dynamic> j) => HostState(
+        volume: (j['vol'] as num?)?.toDouble() ?? 0,
+        muted: j['mute'] as bool? ?? false,
+        dndEnabled: j['dnd'] as bool? ?? false,
+        pointerVisible: j['ptr'] as bool? ?? false,
+      );
+}
+
+/// Sent just after a click, reporting whether focus landed on something the
+/// user can type into.
+///
+/// This is what lets the phone raise its keyboard the moment you tap a text
+/// box on the PC, instead of making you reach for the keyboard button as a
+/// separate step.
+class KeyboardHint extends HostMessage {
+  const KeyboardHint({required this.textFieldFocused});
+
+  final bool textFieldFocused;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'kbd', 'on': textFieldFocused};
+
+  factory KeyboardHint.fromJson(Map<String, dynamic> j) =>
+      KeyboardHint(textFieldFocused: j['on'] as bool? ?? false);
+}
+
+class Pong extends HostMessage {
+  const Pong(this.seq);
+
+  final int seq;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'pong', 'n': seq};
+
+  factory Pong.fromJson(Map<String, dynamic> j) =>
+      Pong((j['n'] as num?)?.toInt() ?? 0);
+}
+
+class HostError extends HostMessage {
+  const HostError(this.message);
+
+  final String message;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'err', 'm': message};
+
+  factory HostError.fromJson(Map<String, dynamic> j) =>
+      HostError(j['m'] as String? ?? 'unknown error');
+}

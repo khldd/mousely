@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:mousely_protocol/mousely_protocol.dart' as proto;
+
+import '../input_engine.dart';
+import '../window_control.dart';
+
+/// Draws the digital pointer on top of everything else on screen.
+///
+/// The window hosting this is stretched over the whole virtual desktop, made
+/// click-through and always-on-top, so this paints over slides without
+/// intercepting a single click. The cursor is sampled every frame rather than
+/// driven by the network, which keeps the mark glued to the pointer even when
+/// Wi-Fi stutters.
+///
+/// Transparency comes from a layered window with a colour key rather than
+/// per-pixel alpha, which constrains how this can paint: only pixels *exactly*
+/// [WindowControl.transparentKey] vanish. Soft gradients fading towards the key
+/// colour would show up as an opaque dark smear, so every mark here is drawn in
+/// solid colour with hard edges.
+class PointerOverlay extends StatefulWidget {
+  const PointerOverlay({
+    required this.engine,
+    required this.style,
+    required this.size,
+    super.key,
+  });
+
+  final InputEngine engine;
+  final proto.PointerStyle style;
+
+  /// 0.0–1.0 from the phone's size slider.
+  final double size;
+
+  @override
+  State<PointerOverlay> createState() => _PointerOverlayState();
+}
+
+class _PointerOverlayState extends State<PointerOverlay>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onFrame)..start();
+
+  Offset _cursor = Offset.zero;
+  late final ({int left, int top, int width, int height}) _screen =
+      widget.engine.virtualScreen;
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  void _onFrame(Duration _) {
+    final position = widget.engine.cursorPosition;
+    final next = Offset(
+      (position.x - _screen.left).toDouble(),
+      (position.y - _screen.top).toDouble(),
+    );
+    if (next != _cursor) setState(() => _cursor = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+
+    return CustomPaint(
+      // Physical screen pixels divided by the display scale gives the logical
+      // coordinates Flutter paints in.
+      painter: _PointerPainter(
+        cursor: _cursor / ratio,
+        style: widget.style,
+        radius: _radiusFor(widget.style),
+      ),
+      size: Size.infinite,
+    );
+  }
+
+  double _radiusFor(proto.PointerStyle style) {
+    final t = widget.size.clamp(0.0, 1.0);
+    return switch (style) {
+      proto.PointerStyle.dot => 7 + t * 15,
+      proto.PointerStyle.ring => 20 + t * 44,
+      proto.PointerStyle.spotlight => 80 + t * 190,
+    };
+  }
+}
+
+class _PointerPainter extends CustomPainter {
+  const _PointerPainter({
+    required this.cursor,
+    required this.style,
+    required this.radius,
+  });
+
+  final Offset cursor;
+  final proto.PointerStyle style;
+  final double radius;
+
+  /// Exactly the colour the layered window keys out.
+  static const _clear = Color(0xFF000000);
+
+  /// One step off the key colour, so it survives as a real, dimmed pixel.
+  static const _dim = Color(0xFF010101);
+
+  static const _laser = Color(0xFFFF2D46);
+  static const _laserCore = Color(0xFFFFE3E6);
+  static const _laserHalo = Color(0xFF7A1622);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    switch (style) {
+      case proto.PointerStyle.dot:
+        _paintDot(canvas);
+      case proto.PointerStyle.ring:
+        _paintRing(canvas);
+      case proto.PointerStyle.spotlight:
+        _paintSpotlight(canvas, size);
+    }
+  }
+
+  /// A laser dot: a solid dark-red halo, a saturated body, and a hot core.
+  /// Three flat bands stand in for the glow a gradient would have given us.
+  void _paintDot(Canvas canvas) {
+    canvas.drawCircle(cursor, radius * 1.7, Paint()..color = _laserHalo);
+    canvas.drawCircle(cursor, radius, Paint()..color = _laser);
+    canvas.drawCircle(cursor, radius * 0.42, Paint()..color = _laserCore);
+  }
+
+  /// A hollow ring for circling a region without covering it. The middle is
+  /// painted in the key colour, so the content underneath stays visible.
+  void _paintRing(Canvas canvas) {
+    canvas.drawCircle(
+      cursor,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..color = _laser,
+    );
+    canvas.drawCircle(
+      cursor,
+      radius + 4,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = _laserHalo,
+    );
+  }
+
+  /// Dims the whole desktop except a circle around the cursor.
+  ///
+  /// The dimming is a near-black fill carried by the window's global alpha; the
+  /// hole is punched in the exact key colour, which the compositor drops
+  /// entirely. `BlendMode.src` replaces rather than blends, so the hole really
+  /// is the key colour rather than something near it.
+  void _paintSpotlight(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = _dim);
+    canvas.drawCircle(
+      cursor,
+      radius,
+      Paint()
+        ..color = _clear
+        ..blendMode = BlendMode.src,
+    );
+    canvas.drawCircle(
+      cursor,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = _laser,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PointerPainter old) =>
+      old.cursor != cursor || old.style != style || old.radius != radius;
+}
