@@ -32,6 +32,11 @@ void main() {
       const TypeText('hello wörld 👋'),
       const KeyPress(SpecialKey.f5),
       const Ping(7),
+      const GestureCommand(GestureAction.taskView),
+      const GestureCommand(GestureAction.switcherNext),
+      const ZoomCommand(-1.5),
+      const FeelSettings(
+          acceleration: 0.5, scrollSpeed: 1.2, naturalScrolling: false),
     ];
 
     for (final m in samples) {

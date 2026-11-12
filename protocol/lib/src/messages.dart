@@ -36,6 +36,9 @@ sealed class ClientMessage {
       'txt' => TypeText.fromJson(j),
       'key' => KeyPress.fromJson(j),
       'ping' => Ping.fromJson(j),
+      'gst' => GestureCommand.fromJson(j),
+      'zm' => ZoomCommand.fromJson(j),
+      'feel' => FeelSettings.fromJson(j),
       _ => throw ProtocolError('unknown client frame "$t"'),
     };
   }
@@ -313,6 +316,65 @@ class KeyPress extends ClientMessage {
 
   factory KeyPress.fromJson(Map<String, dynamic> j) =>
       KeyPress(SpecialKey.fromWire(j['k'] as String? ?? 'esc'));
+}
+
+/// A multi-finger gesture's system action.
+class GestureCommand extends ClientMessage {
+  const GestureCommand(this.action);
+
+  final GestureAction action;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'gst', 'g': action.wire};
+
+  factory GestureCommand.fromJson(Map<String, dynamic> j) =>
+      GestureCommand(GestureAction.fromWire(j['g'] as String? ?? ''));
+}
+
+/// Pinch to zoom, in wheel notches; positive zooms in.
+class ZoomCommand extends ClientMessage {
+  const ZoomCommand(this.amount);
+
+  final double amount;
+
+  @override
+  Map<String, dynamic> toJson() => {'t': 'zm', 'z': amount};
+
+  factory ZoomCommand.fromJson(Map<String, dynamic> j) =>
+      ZoomCommand((j['z'] as num?)?.toDouble() ?? 0);
+}
+
+/// How the pointer should respond, as chosen on the phone.
+///
+/// The phone owns every "feel" setting, so there is one place to tune it and
+/// it follows the phone from PC to PC. Sent after hello and on every change.
+class FeelSettings extends ClientMessage {
+  const FeelSettings({
+    required this.acceleration,
+    required this.scrollSpeed,
+    required this.naturalScrolling,
+  });
+
+  /// 0 (none) to 1.2.
+  final double acceleration;
+
+  /// 0.3 to 3.
+  final double scrollSpeed;
+  final bool naturalScrolling;
+
+  @override
+  Map<String, dynamic> toJson() => {
+        't': 'feel',
+        'acc': acceleration,
+        'scr': scrollSpeed,
+        'nat': naturalScrolling,
+      };
+
+  factory FeelSettings.fromJson(Map<String, dynamic> j) => FeelSettings(
+        acceleration: (j['acc'] as num?)?.toDouble() ?? 0.35,
+        scrollSpeed: (j['scr'] as num?)?.toDouble() ?? 1,
+        naturalScrolling: j['nat'] as bool? ?? true,
+      );
 }
 
 /// Round-trip probe; the host echoes [seq] back in a [Pong] so the app can

@@ -319,7 +319,7 @@ class InputEngine {
 
   /// Wheel units per phone logical pixel at scroll speed 1. A wheel notch is
   /// 120 units, so roughly 20 px of finger travel per notch.
-  static const double _wheelPerPixel = 6;
+  static const double _wheelPerPixel = 2.5;
 
   void scroll(double dx, double dy) {
     // Natural scrolling follows the finger on both axes, so dragging right
@@ -441,6 +441,54 @@ class InputEngine {
         pressKey(VK_VOLUME_MUTE);
       case proto.VolumeAction.set:
         break; // handled by VolumeController
+    }
+  }
+
+  /// Multi-finger gestures, each mapped to the shortcut Windows itself uses
+  /// for the same gesture on a precision touchpad.
+  void gesture(proto.GestureAction action) {
+    switch (action) {
+      case proto.GestureAction.taskView:
+        pressKey(VK_TAB, modifiers: [VK_LWIN]);
+      case proto.GestureAction.showDesktop:
+        pressKey(VK_D, modifiers: [VK_LWIN]);
+      case proto.GestureAction.previousDesktop:
+        pressKey(VK_LEFT, modifiers: [VK_CONTROL, VK_LWIN]);
+      case proto.GestureAction.nextDesktop:
+        pressKey(VK_RIGHT, modifiers: [VK_CONTROL, VK_LWIN]);
+      case proto.GestureAction.notifications:
+        pressKey(VK_N, modifiers: [VK_LWIN]);
+      case proto.GestureAction.quickSettings:
+        pressKey(VK_A, modifiers: [VK_LWIN]);
+      case proto.GestureAction.back:
+        pressKey(VK_BROWSER_BACK);
+      case proto.GestureAction.forward:
+        pressKey(VK_BROWSER_FORWARD);
+      case proto.GestureAction.snapLeft:
+        pressKey(VK_LEFT, modifiers: [VK_LWIN]);
+      case proto.GestureAction.snapRight:
+        pressKey(VK_RIGHT, modifiers: [VK_LWIN]);
+      case proto.GestureAction.maximize:
+        pressKey(VK_UP, modifiers: [VK_LWIN]);
+      case proto.GestureAction.minimize:
+        pressKey(VK_DOWN, modifiers: [VK_LWIN]);
+      case proto.GestureAction.playPause:
+        pressKey(VK_MEDIA_PLAY_PAUSE);
+      case proto.GestureAction.switcherOpen:
+        // Holding Alt keeps the switcher open while the fingers move.
+        holdKey(VK_MENU);
+        pressKey(VK_TAB);
+      case proto.GestureAction.switcherNext:
+        if (_heldKeys.contains(VK_MENU)) pressKey(VK_TAB);
+      case proto.GestureAction.switcherPrevious:
+        if (_heldKeys.contains(VK_MENU)) {
+          pressKey(VK_TAB, modifiers: [VK_SHIFT]);
+        }
+      case proto.GestureAction.switcherClose:
+        releaseKey(VK_MENU);
+      case proto.GestureAction.switcherCancel:
+        if (_heldKeys.contains(VK_MENU)) pressKey(VK_ESCAPE);
+        releaseKey(VK_MENU);
     }
   }
 

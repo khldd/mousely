@@ -442,6 +442,20 @@ void main() {
       expect(await frames.next, isA<proto.Pong>());
     });
 
+    test('feel settings from the phone reach the engine, clamped', () async {
+      final (socket, frames, _) = await control(await pairByQr());
+      socket.add(proto.Codec.encodeClient(const proto.FeelSettings(
+        acceleration: 99,
+        scrollSpeed: 1.5,
+        naturalScrolling: false,
+      )));
+      socket.add(proto.Codec.encodeClient(const proto.Ping(3)));
+      await frames.next;
+      expect(input.acceleration, 1.2);
+      expect(input.scrollSpeed, 1.5);
+      expect(input.naturalScrolling, isFalse);
+    });
+
     test('oversized text is refused', () async {
       final (socket, frames, _) = await control(await pairByQr());
       socket.add(proto.Codec.encodeClient(proto.TypeText('a' * 2001)));

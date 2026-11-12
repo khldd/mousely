@@ -1140,6 +1140,21 @@ class MouselyServer extends ChangeNotifier {
       case proto.KeyPress():
         if (!may(Permission.keyboard)) return;
         input.special(message.key);
+      case proto.GestureCommand():
+        if (!may(Permission.pointer)) return;
+        input.gesture(message.action);
+      case proto.ZoomCommand():
+        if (!may(Permission.pointer)) return;
+        if (message.amount.isFinite) input.zoom(message.amount.clamp(-10, 10));
+      case proto.FeelSettings():
+        // The phone owns how the pointer feels; clamp to sane bounds.
+        if (message.acceleration.isFinite) {
+          input.acceleration = message.acceleration.clamp(0.0, 1.2);
+        }
+        if (message.scrollSpeed.isFinite) {
+          input.scrollSpeed = message.scrollSpeed.clamp(0.3, 3.0);
+        }
+        input.naturalScrolling = message.naturalScrolling;
       case proto.Ping():
         client.send(proto.Pong(message.seq));
     }

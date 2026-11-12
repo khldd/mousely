@@ -564,74 +564,14 @@ class _HostHomeState extends State<HostHome> {
   // Pointer feel
   // -------------------------------------------------------------------------
 
-  Widget _settingsCard(BuildContext context) {
-    final settings = server.store.settings;
-
-    return MouselyCard(
-      label: 'Pointer feel',
-      child: Column(
-        children: [
-          _slider(
-            context,
-            'Speed',
-            settings.sensitivity,
-            0.4,
-            4.0,
-            (v) => setState(() {
-              settings.sensitivity = v;
-              widget.input.sensitivity = v;
-            }),
-          ),
-          _slider(
-            context,
-            'Acceleration',
-            settings.acceleration,
-            0.0,
-            1.2,
-            (v) => setState(() {
-              settings.acceleration = v;
-              widget.input.acceleration = v;
-            }),
-          ),
-          _slider(
-            context,
-            'Scroll speed',
-            settings.scrollSpeed,
-            0.3,
-            3.0,
-            (v) => setState(() {
-              settings.scrollSpeed = v;
-              widget.input.scrollSpeed = v;
-            }),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Natural scrolling',
-                        style: Theme.of(context).textTheme.bodyMedium),
-                    Text('Content follows your fingers',
-                        style: Theme.of(context).textTheme.bodySmall),
-                  ],
-                ),
-              ),
-              Switch(
-                value: settings.naturalScrolling,
-                onChanged: (v) => setState(() {
-                  settings.naturalScrolling = v;
-                  widget.input.naturalScrolling = v;
-                  server.store.save();
-                }),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _settingsCard(BuildContext context) => MouselyCard(
+        label: 'Pointer feel',
+        child: Text(
+          'Speed, acceleration and scrolling are set on the phone, under '
+          'Settings › Feel, so they follow your phone to any PC.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      );
 
   // -------------------------------------------------------------------------
   // Activity
@@ -691,39 +631,6 @@ class _HostHomeState extends State<HostHome> {
   }
 
   // -------------------------------------------------------------------------
-
-  Widget _slider(
-    BuildContext context,
-    String label,
-    double value,
-    double min,
-    double max,
-    ValueChanged<double> onChanged,
-  ) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(label,
-                    style: Theme.of(context).textTheme.bodyMedium),
-              ),
-              Text(
-                '${(value / ((min + max) / 2) * 100).round()}%',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-          Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            onChanged: onChanged,
-            onChangeEnd: (_) => server.store.save(),
-          ),
-        ],
-      );
 
   Widget _errorRow(BuildContext context, String message) => Container(
         padding: const EdgeInsets.all(10),

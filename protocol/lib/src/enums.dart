@@ -134,6 +134,59 @@ enum SpecialKey {
       );
 }
 
+/// System actions a multi-finger gesture can trigger.
+///
+/// Deliberately a closed list mapped to fixed shortcuts on the PC, rather than
+/// a "press any key combination" message: a paired phone can do what these
+/// gestures do and no more.
+enum GestureAction {
+  /// Win+Tab.
+  taskView('taskview'),
+
+  /// Win+D.
+  showDesktop('desktop'),
+
+  /// Ctrl+Win+Left / Right.
+  previousDesktop('deskprev'),
+  nextDesktop('desknext'),
+
+  /// Win+N.
+  notifications('notify'),
+
+  /// Win+A.
+  quickSettings('quick'),
+
+  /// Browser Back / Forward keys.
+  back('back'),
+  forward('fwd'),
+
+  /// Win+Left / Right / Up / Down.
+  snapLeft('snapl'),
+  snapRight('snapr'),
+  maximize('max'),
+  minimize('min'),
+
+  playPause('play'),
+
+  /// The app switcher: Alt is held from [switcherOpen] until [switcherClose],
+  /// with Tab / Shift+Tab in between to move through the windows.
+  switcherOpen('swopen'),
+  switcherNext('swnext'),
+  switcherPrevious('swprev'),
+  switcherClose('swclose'),
+
+  /// Leaves the switcher without changing window.
+  switcherCancel('swcancel');
+
+  const GestureAction(this.wire);
+  final String wire;
+
+  static GestureAction fromWire(String w) => GestureAction.values.firstWhere(
+        (v) => v.wire == w,
+        orElse: () => throw ProtocolError('unknown gesture "$w"'),
+      );
+}
+
 /// Why a pairing attempt was rejected.
 enum PairFailure {
   wrongPin('pin'),
