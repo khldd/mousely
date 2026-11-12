@@ -1,6 +1,8 @@
 package com.example.mousely
 
 import android.content.Context
+import android.graphics.Rect
+import android.os.Build
 import android.net.wifi.WifiManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -26,8 +28,32 @@ class MainActivity : FlutterActivity() {
                         releaseLock()
                         result.success(null)
                     }
+                    "excludeGestures" -> {
+                        excludeGestures(call.argument<Double>("left"),
+                            call.argument<Double>("top"),
+                            call.argument<Double>("right"),
+                            call.argument<Double>("bottom"))
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
+            }
+    }
+
+    /**
+     * Keeps Android's edge swipes (back, and on some phones the app switcher)
+     * from stealing touches that start at the edge of the trackpad. Android
+     * caps how much of each edge an app may claim; anything beyond that is
+     * simply ignored by the system.
+     */
+    private fun excludeGestures(left: Double?, top: Double?, right: Double?, bottom: Double?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val view = window?.decorView ?: return
+        view.systemGestureExclusionRects =
+            if (left == null || top == null || right == null || bottom == null) {
+                emptyList()
+            } else {
+                listOf(Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt()))
             }
     }
 

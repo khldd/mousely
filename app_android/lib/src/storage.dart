@@ -3,7 +3,10 @@ import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
+
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'gestures/gesture_engine.dart';
 
 /// A PC this phone has paired with.
 ///
@@ -84,24 +87,53 @@ class SavedHost {
   }
 }
 
-/// App-side preferences that shape how the trackpad feels.
+/// How quickly a touch must lift to count as a tap.
+enum TapSpeed {
+  quick('Quick', Duration(milliseconds: 160)),
+  normal('Normal', Duration(milliseconds: 200)),
+  relaxed('Relaxed', Duration(milliseconds: 280));
+
+  const TapSpeed(this.label, this.timeout);
+  final String label;
+  final Duration timeout;
+}
+
+/// App-side preferences: how the trackpad feels and behaves.
+///
+/// The phone owns all of these, including the ones the PC applies (the
+/// acceleration curve, scroll speed and direction), so tuning happens in one
+/// place and follows the phone to any PC.
 class AppSettings {
   AppSettings({
     this.haptics = true,
     this.keepScreenOn = true,
-    this.trackpadSensitivity = 1.0,
-    this.invertScroll = false,
-    this.tapToClick = true,
     this.autoKeyboard = true,
     this.pointerStyle = 'dot',
     this.pointerSize = 0.5,
+    this.pointerSpeed = 1.0,
+    this.acceleration = 0.35,
+    this.scrollSpeed = 1.0,
+    this.naturalScrolling = true,
+    this.momentum = true,
+    this.tapToClick = true,
+    this.tapSpeed = TapSpeed.normal,
+    this.longPressDrag = true,
+    this.dragLock = false,
+    this.threeFingerDrag = false,
+    this.palmRejection = PalmRejection.normal,
+    this.threeHorizontal = HorizontalSwipe.appSwitcher,
+    this.threeUp = proto.GestureAction.taskView,
+    this.threeDown = proto.GestureAction.showDesktop,
+    this.fourHorizontal = HorizontalSwipe.desktops,
+    this.fourUp = proto.GestureAction.taskView,
+    this.fourDown = proto.GestureAction.showDesktop,
+    this.fourTap = proto.GestureAction.notifications,
+    this.edgeSwipe = false,
+    this.guideSeen = false,
   });
 
   bool haptics;
   bool keepScreenOn;
-  double trackpadSensitivity;
-  bool invertScroll;
-  bool tapToClick;
 
   /// Raise the keyboard automatically when a click lands in a text field.
   bool autoKeyboard;
@@ -109,28 +141,138 @@ class AppSettings {
   String pointerStyle;
   double pointerSize;
 
+  // Feel.
+  double pointerSpeed;
+  double acceleration;
+  double scrollSpeed;
+  bool naturalScrolling;
+  bool momentum;
+
+  // Gestures.
+  bool tapToClick;
+  TapSpeed tapSpeed;
+  bool longPressDrag;
+  bool dragLock;
+  bool threeFingerDrag;
+  PalmRejection palmRejection;
+  HorizontalSwipe threeHorizontal;
+  proto.GestureAction? threeUp;
+  proto.GestureAction? threeDown;
+  HorizontalSwipe fourHorizontal;
+  proto.GestureAction? fourUp;
+  proto.GestureAction? fourDown;
+  proto.GestureAction? fourTap;
+  bool edgeSwipe;
+
+  /// The gesture guide has been shown once.
+  bool guideSeen;
+
+  /// Copies the gesture settings onto [config].
+  void applyTo(GestureConfig config) => config
+    ..tapToClick = tapToClick
+    ..tapTimeout = tapSpeed.timeout
+    ..longPressDrag = longPressDrag
+    ..dragLock = dragLock
+    ..threeFingerDrag = threeFingerDrag
+    ..pointerSpeed = pointerSpeed
+    ..momentum = momentum
+    ..palmRejection = palmRejection
+    ..threeHorizontal = threeHorizontal
+    ..threeUp = threeUp
+    ..threeDown = threeDown
+    ..fourHorizontal = fourHorizontal
+    ..fourUp = fourUp
+    ..fourDown = fourDown
+    ..fourTap = fourTap
+    ..edgeSwipe = edgeSwipe;
+
+  /// What the PC needs to know to make the pointer feel right.
+  proto.FeelSettings get feel => proto.FeelSettings(
+        acceleration: acceleration,
+        scrollSpeed: scrollSpeed,
+        naturalScrolling: naturalScrolling,
+      );
+
   Map<String, dynamic> toJson() => {
+        'v': 2,
         'haptics': haptics,
         'keepScreenOn': keepScreenOn,
-        'trackpadSensitivity': trackpadSensitivity,
-        'invertScroll': invertScroll,
-        'tapToClick': tapToClick,
         'autoKeyboard': autoKeyboard,
         'pointerStyle': pointerStyle,
         'pointerSize': pointerSize,
+        'pointerSpeed': pointerSpeed,
+        'acceleration': acceleration,
+        'scrollSpeed': scrollSpeed,
+        'naturalScrolling': naturalScrolling,
+        'momentum': momentum,
+        'tapToClick': tapToClick,
+        'tapSpeed': tapSpeed.name,
+        'longPressDrag': longPressDrag,
+        'dragLock': dragLock,
+        'threeFingerDrag': threeFingerDrag,
+        'palmRejection': palmRejection.name,
+        'threeHorizontal': threeHorizontal.name,
+        'threeUp': threeUp?.wire,
+        'threeDown': threeDown?.wire,
+        'fourHorizontal': fourHorizontal.name,
+        'fourUp': fourUp?.wire,
+        'fourDown': fourDown?.wire,
+        'fourTap': fourTap?.wire,
+        'edgeSwipe': edgeSwipe,
+        'guideSeen': guideSeen,
       };
 
-  static AppSettings fromJson(Map<String, dynamic> j) => AppSettings(
-        haptics: j['haptics'] as bool? ?? true,
-        keepScreenOn: j['keepScreenOn'] as bool? ?? true,
-        trackpadSensitivity:
-            (j['trackpadSensitivity'] as num?)?.toDouble() ?? 1.0,
-        invertScroll: j['invertScroll'] as bool? ?? false,
-        tapToClick: j['tapToClick'] as bool? ?? true,
-        autoKeyboard: j['autoKeyboard'] as bool? ?? true,
-        pointerStyle: j['pointerStyle'] as String? ?? 'dot',
-        pointerSize: (j['pointerSize'] as num?)?.toDouble() ?? 0.5,
-      );
+  static T _enum<T extends Enum>(List<T> values, Object? name, T fallback) =>
+      values.where((v) => v.name == name).firstOrNull ?? fallback;
+
+  /// A saved action, `null` for "nothing", or [fallback] when never set.
+  static proto.GestureAction? _action(
+    Map<String, dynamic> j,
+    String key,
+    proto.GestureAction? fallback,
+  ) {
+    if (!j.containsKey(key)) return fallback;
+    final wire = j[key];
+    if (wire is! String) return null;
+    return proto.GestureAction.values.where((a) => a.wire == wire).firstOrNull;
+  }
+
+  static AppSettings fromJson(Map<String, dynamic> j) {
+    final defaults = AppSettings();
+    return AppSettings(
+      haptics: j['haptics'] as bool? ?? true,
+      keepScreenOn: j['keepScreenOn'] as bool? ?? true,
+      autoKeyboard: j['autoKeyboard'] as bool? ?? true,
+      pointerStyle: j['pointerStyle'] as String? ?? 'dot',
+      pointerSize: (j['pointerSize'] as num?)?.toDouble() ?? 0.5,
+      // Version 1 called this trackpadSensitivity.
+      pointerSpeed: ((j['pointerSpeed'] ?? j['trackpadSensitivity']) as num?)
+              ?.toDouble() ??
+          1.0,
+      acceleration: (j['acceleration'] as num?)?.toDouble() ?? 0.35,
+      scrollSpeed: (j['scrollSpeed'] as num?)?.toDouble() ?? 1.0,
+      naturalScrolling: j['naturalScrolling'] as bool? ?? true,
+      momentum: j['momentum'] as bool? ?? true,
+      tapToClick: j['tapToClick'] as bool? ?? true,
+      tapSpeed: _enum(TapSpeed.values, j['tapSpeed'], TapSpeed.normal),
+      longPressDrag: j['longPressDrag'] as bool? ?? true,
+      dragLock: j['dragLock'] as bool? ?? false,
+      threeFingerDrag: j['threeFingerDrag'] as bool? ?? false,
+      palmRejection:
+          _enum(PalmRejection.values, j['palmRejection'], PalmRejection.normal),
+      threeHorizontal: _enum(HorizontalSwipe.values, j['threeHorizontal'],
+          HorizontalSwipe.appSwitcher),
+      threeUp: _action(j, 'threeUp', defaults.threeUp),
+      threeDown: _action(j, 'threeDown', defaults.threeDown),
+      fourHorizontal: _enum(HorizontalSwipe.values, j['fourHorizontal'],
+          HorizontalSwipe.desktops),
+      fourUp: _action(j, 'fourUp', defaults.fourUp),
+      fourDown: _action(j, 'fourDown', defaults.fourDown),
+      fourTap: _action(j, 'fourTap', defaults.fourTap),
+      edgeSwipe: j['edgeSwipe'] as bool? ?? false,
+      guideSeen: j['guideSeen'] as bool? ?? false,
+    );
+  }
 }
 
 /// Where bearer tokens are kept.

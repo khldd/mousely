@@ -1,0 +1,17 @@
+name: mousely_ui
+description: "Mousely's design system: tokens, theme and components shared by the phone app and the PC host."
+version: 2.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

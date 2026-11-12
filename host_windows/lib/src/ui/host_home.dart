@@ -72,7 +72,7 @@ class _HostHomeState extends State<HostHome> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          padding: const EdgeInsets.fromLTRB(MSpace.xl, MSpace.xl, MSpace.xl, MSpace.xxxl),
           children: [
             _header(context, connected.length),
             const SizedBox(height: 20),
@@ -117,20 +117,8 @@ class _HostHomeState extends State<HostHome> {
 
     return Row(
       children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [MouselyTheme.accent, MouselyTheme.accentDim],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(Icons.mouse_outlined, size: 22, color: Colors.white),
-        ),
-        const SizedBox(width: 12),
+        const MBrandMark(size: 44),
+        const SizedBox(width: MSpace.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,7 +126,11 @@ class _HostHomeState extends State<HostHome> {
               Text('Mousely Host',
                   style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 4),
-              StatusPill(color: color, label: label),
+              StatusPill(
+                color: color,
+                label: label,
+                pulse: !server.paused && server.running && connectedCount == 0,
+              ),
             ],
           ),
         ),
@@ -180,12 +172,15 @@ class _HostHomeState extends State<HostHome> {
               ),
             ),
             const SizedBox(width: 12),
-            FilledButton.icon(
+            MButton(
+              label: 'Pair a phone',
+              icon: Icons.qr_code_2_rounded,
+              kind: MButtonKind.primary,
+              expand: false,
+              height: 46,
               onPressed: server.paused || !server.running
                   ? null
                   : () => setState(() => server.openPairing()),
-              icon: const Icon(Icons.qr_code_2, size: 18),
-              label: const Text('Pair a phone'),
             ),
           ],
         ),

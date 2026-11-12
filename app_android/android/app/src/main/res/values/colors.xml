@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches MColors.background, so launch flows into the app with no flash. -->
+    <color name="mousely_background">#FF0A0D12</color>
+</resources>

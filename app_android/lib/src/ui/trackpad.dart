@@ -1,497 +1,679 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
+import 'package:mousely_ui/mousely_ui.dart';
 
 import '../connection.dart';
+import '../gestures/gesture_engine.dart';
 import '../storage.dart';
-import 'theme.dart';
 
-/// The multi-touch trackpad.
-///
-/// Gestures follow the conventions people already have in their fingers from a
-/// laptop trackpad, so nothing has to be learned:
-///
-/// * one finger drag — move the cursor
-/// * one finger tap — left click
-/// * two finger tap — right click
-/// * three finger tap — middle click
-/// * two finger drag — scroll
-/// * long press, then drag — hold the left button down and drag
-/// * double tap, then drag — the same, for people who learned it that way
+/// Human names for gesture actions, as the trackpad announces them.
+(String, IconData) describeAction(proto.GestureAction action) => switch (action) {
+      proto.GestureAction.taskView => ('Task view', Icons.view_carousel_rounded),
+      proto.GestureAction.showDesktop => ('Desktop', Icons.desktop_windows_rounded),
+      proto.GestureAction.previousDesktop =>
+        ('Previous desktop', Icons.west_rounded),
+      proto.GestureAction.nextDesktop => ('Next desktop', Icons.east_rounded),
+      proto.GestureAction.notifications =>
+        ('Notifications', Icons.notifications_rounded),
+      proto.GestureAction.quickSettings => ('Quick settings', Icons.tune_rounded),
+      proto.GestureAction.back => ('Back', Icons.arrow_back_rounded),
+      proto.GestureAction.forward => ('Forward', Icons.arrow_forward_rounded),
+      proto.GestureAction.snapLeft =>
+        ('Snap left', Icons.vertical_split_rounded),
+      proto.GestureAction.snapRight =>
+        ('Snap right', Icons.vertical_split_rounded),
+      proto.GestureAction.maximize => ('Maximise', Icons.open_in_full_rounded),
+      proto.GestureAction.minimize => ('Minimise', Icons.minimize_rounded),
+      proto.GestureAction.playPause => ('Play / pause', Icons.play_arrow_rounded),
+      proto.GestureAction.switcherOpen ||
+      proto.GestureAction.switcherNext ||
+      proto.GestureAction.switcherPrevious ||
+      proto.GestureAction.switcherClose ||
+      proto.GestureAction.switcherCancel =>
+        ('Switch apps', Icons.swap_horiz_rounded),
+    };
+
+/// The trackpad: a touch surface feeding the [GestureEngine], drawing what
+/// the fingers are doing, and the three mouse buttons.
 class TrackpadSurface extends StatefulWidget {
   const TrackpadSurface({
     required this.link,
     required this.settings,
+    this.buttonsBeside = false,
     super.key,
   });
 
   final MouselyLink link;
   final AppSettings settings;
 
+  /// Put the mouse buttons in a column beside the pad (landscape) instead of
+  /// a row beneath it.
+  final bool buttonsBeside;
+
   @override
-  State<TrackpadSurface> createState() => _TrackpadSurfaceState();
+  State<TrackpadSurface> createState() => TrackpadSurfaceState();
 }
 
-class _TrackpadSurfaceState extends State<TrackpadSurface> {
-  /// Live touches, keyed by pointer id.
-  final Map<int, Offset> _touches = {};
+class TrackpadSurfaceState extends State<TrackpadSurface>
+    with SingleTickerProviderStateMixin
+    implements GestureSink {
+  late final GestureEngine engine = GestureEngine(sink: this)
+    ..onChanged = _repaint.notify;
 
-  /// The first finger down in the current gesture. Only its movement drives
-  /// the cursor or the scroll, so two fingers do not double the distance.
-  int? _primaryPointer;
+  final _repaint = _Notifier();
+  final List<_Ripple> _ripples = [];
+  /// Created on the first tap, so a pad that is never tapped never ticks.
+  Ticker? _rippleTicker;
 
-  /// Where the primary finger landed, used to tell a tap from a drag.
-  Offset _primaryStart = Offset.zero;
+  /// The action a swipe just triggered, shown briefly over the pad.
+  (String, IconData)? _announcement;
+  Timer? _announcementTimer;
 
-  /// Highest number of fingers seen during this gesture, which is what decides
-  /// which button a tap maps to.
-  int _maxFingers = 0;
+  /// Held by the Left button's long press, for one-handed dragging.
+  bool _leftLatched = false;
 
-  /// True once the gesture has travelled far enough to stop being a tap.
-  bool _moved = false;
+  final _padKey = GlobalKey();
 
-  DateTime? _gestureStart;
-  Timer? _longPressTimer;
+  MouselyLink get link => widget.link;
+  AppSettings get settings => widget.settings;
 
-  /// When the left button is being held down for a drag.
-  bool _dragging = false;
+  @override
+  void initState() {
+    super.initState();
+    settings.applyTo(engine.config);
+    link.addListener(_onLinkChanged);
+  }
 
-  /// Set briefly after a tap so a following press becomes a drag.
-  DateTime? _lastTapAt;
+  @override
+  void didUpdateWidget(TrackpadSurface old) {
+    super.didUpdateWidget(old);
+    settings.applyTo(engine.config);
+  }
 
-  /// Ripple feedback.
-  Offset? _ripple;
-  Timer? _rippleTimer;
-
-  static const _tapSlop = 12.0;
-  static const _tapTimeout = Duration(milliseconds: 320);
-  static const _longPressDelay = Duration(milliseconds: 420);
-  static const _doubleTapWindow = Duration(milliseconds: 320);
+  /// Settings were edited while the pad is alive.
+  void reloadSettings() => settings.applyTo(engine.config);
 
   @override
   void dispose() {
-    _longPressTimer?.cancel();
-    _rippleTimer?.cancel();
+    link.removeListener(_onLinkChanged);
+    engine.reset();
+    _rippleTicker?.dispose();
+    _announcementTimer?.cancel();
+    _repaint.dispose();
+    _excludeSystemGestures(null);
     super.dispose();
   }
 
-  void _haptic([HapticKind kind = HapticKind.light]) {
-    if (!widget.settings.haptics) return;
-    switch (kind) {
-      case HapticKind.light:
-        HapticFeedback.lightImpact();
-      case HapticKind.medium:
-        HapticFeedback.mediumImpact();
-      case HapticKind.selection:
-        HapticFeedback.selectionClick();
+  void _onLinkChanged() {
+    // Never leave a button held or the app switcher open across a dropout.
+    if (!link.connected) {
+      engine.reset();
+      if (_leftLatched && mounted) setState(() => _leftLatched = false);
     }
   }
 
   // -------------------------------------------------------------------------
+  // GestureSink: recognised gestures go to the PC
+  // -------------------------------------------------------------------------
 
-  void _onDown(PointerDownEvent event) {
-    _touches[event.pointer] = event.localPosition;
-    if (_primaryPointer == null) {
-      _primaryPointer = event.pointer;
-      _primaryStart = event.localPosition;
-    }
-    _maxFingers = _touches.length > _maxFingers ? _touches.length : _maxFingers;
+  @override
+  void move(double dx, double dy, Duration at) => link.move(dx, dy, at: at);
 
-    if (_touches.length == 1) {
-      _gestureStart = DateTime.now();
-      _moved = false;
+  @override
+  void scroll(double dx, double dy, Duration at) =>
+      link.scroll(dx, dy, at: at);
 
-      // A press that lands soon after a tap is the "double tap and hold"
-      // drag people expect from a laptop trackpad.
-      final since = _lastTapAt == null
-          ? null
-          : DateTime.now().difference(_lastTapAt!);
-      if (since != null && since < _doubleTapWindow) {
-        _beginDrag();
-      } else {
-        _longPressTimer = Timer(_longPressDelay, () {
-          if (!_moved && _touches.length == 1) _beginDrag();
-        });
-      }
-    } else {
-      // A second finger cancels a pending long press.
-      _longPressTimer?.cancel();
-    }
-  }
+  @override
+  void click(proto.MouseButton button) => link.click(button);
 
-  void _onMove(PointerMoveEvent event) {
-    _touches[event.pointer] = event.localPosition;
+  @override
+  void button(proto.MouseButton button, {required bool pressed}) =>
+      link.setButton(button, pressed: pressed);
 
-    // Only the first finger steers, so multi-finger gestures do not accumulate
-    // one delta per finger.
-    if (event.pointer != _primaryPointer) return;
+  @override
+  void zoom(double notches) => link.zoom(notches);
 
-    final delta = event.delta;
+  @override
+  void action(proto.GestureAction action) => link.gesture(action);
 
-    // Once the finger has wandered past the slop radius the gesture is a drag,
-    // never a tap, and any pending long press is off.
-    if (!_moved &&
-        (event.localPosition - _primaryStart).distance > _tapSlop) {
-      _moved = true;
-      _longPressTimer?.cancel();
-    }
-
-    if (_touches.length >= 2) {
-      // Two fingers scroll. Divided down because a screen-height swipe should
-      // be a comfortable page, not a flight through the document.
-      final direction = widget.settings.invertScroll ? -1.0 : 1.0;
-      widget.link.scroll(
-        delta.dx / 14 * direction,
-        delta.dy / 14 * direction,
-      );
-    } else {
-      widget.link.move(
-        delta.dx * widget.settings.trackpadSensitivity,
-        delta.dy * widget.settings.trackpadSensitivity,
-      );
+  @override
+  void feedback(GestureFeedback feedback) {
+    _haptic(feedback.kind);
+    switch (feedback.kind) {
+      case FeedbackKind.tap:
+        _ripple(feedback.position, feedback.fingers);
+      case FeedbackKind.swipeAction:
+        final action = feedback.action;
+        if (action != null) _announce(describeAction(action));
+      case FeedbackKind.dragStart:
+      case FeedbackKind.dragLocked:
+      case FeedbackKind.dragEnd:
+        if (mounted) setState(() {});
+      case FeedbackKind.scrollStart:
+      case FeedbackKind.pinchStart:
+      case FeedbackKind.swipeStep:
+      case FeedbackKind.momentumStop:
+        break;
     }
   }
 
-  void _onUp(PointerUpEvent event) {
-    _touches.remove(event.pointer);
-    if (event.pointer == _primaryPointer) _primaryPointer = null;
-
-    // Wait until every finger has left the glass before deciding what happened.
-    if (_touches.isNotEmpty) return;
-
-    _longPressTimer?.cancel();
-
-    if (_dragging) {
-      _endDrag();
-      _resetGesture();
-      return;
-    }
-
-    final held = _gestureStart == null
-        ? Duration.zero
-        : DateTime.now().difference(_gestureStart!);
-
-    if (!_moved && held < _tapTimeout && widget.settings.tapToClick) {
-      _showRipple(event.localPosition);
-      switch (_maxFingers) {
-        case 1:
-          widget.link.click(proto.MouseButton.left);
-          _haptic();
-          _lastTapAt = DateTime.now();
-        case 2:
-          widget.link.click(proto.MouseButton.right);
-          _haptic(HapticKind.medium);
-        case 3:
-          widget.link.click(proto.MouseButton.middle);
-          _haptic(HapticKind.medium);
-      }
-    }
-
-    _resetGesture();
-  }
-
-  void _onCancel(PointerCancelEvent event) {
-    _touches.remove(event.pointer);
-    if (_touches.isEmpty) {
-      _longPressTimer?.cancel();
-      if (_dragging) _endDrag();
-      _resetGesture();
+  void _haptic(FeedbackKind kind) {
+    if (!settings.haptics) return;
+    switch (kind) {
+      case FeedbackKind.tap:
+      case FeedbackKind.dragEnd:
+        HapticFeedback.lightImpact();
+      case FeedbackKind.dragStart:
+      case FeedbackKind.swipeAction:
+        HapticFeedback.mediumImpact();
+      case FeedbackKind.dragLocked:
+      case FeedbackKind.swipeStep:
+      case FeedbackKind.momentumStop:
+      case FeedbackKind.pinchStart:
+        HapticFeedback.selectionClick();
+      case FeedbackKind.scrollStart:
+        break;
     }
   }
 
-  void _resetGesture() {
-    _maxFingers = 0;
-    _moved = false;
-    _gestureStart = null;
-    _primaryPointer = null;
+  void _ripple(Offset at, int fingers) {
+    _ripples.add(_Ripple(at, fingers));
+    final ticker = _rippleTicker ??= createTicker(_onRippleTick);
+    if (!ticker.isActive) ticker.start();
   }
 
-  void _beginDrag() {
-    if (_dragging) return;
-    _dragging = true;
-    widget.link.setButton(proto.MouseButton.left, pressed: true);
-    _haptic(HapticKind.medium);
-    setState(() {});
+  void _onRippleTick(Duration _) {
+    final now = DateTime.now();
+    _ripples.removeWhere((r) => now.difference(r.born) > _Ripple.life);
+    if (_ripples.isEmpty) _rippleTicker?.stop();
+    _repaint.notify();
   }
 
-  void _endDrag() {
-    if (!_dragging) return;
-    _dragging = false;
-    widget.link.setButton(proto.MouseButton.left, pressed: false);
-    _haptic();
-    setState(() {});
-  }
-
-  void _showRipple(Offset at) {
-    setState(() => _ripple = at);
-    _rippleTimer?.cancel();
-    _rippleTimer = Timer(const Duration(milliseconds: 260), () {
-      if (mounted) setState(() => _ripple = null);
+  void _announce((String, IconData) what) {
+    _announcementTimer?.cancel();
+    setState(() => _announcement = what);
+    _announcementTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _announcement = null);
     });
   }
 
   // -------------------------------------------------------------------------
+  // Touch input
+  // -------------------------------------------------------------------------
+
+  /// Contact size in logical pixels, for palm rejection. Android reports it
+  /// in physical pixels on some devices and 0 on others; 0 simply means
+  /// "no palm information".
+  double _radius(PointerEvent e) => e.radiusMajor;
+
+  void _onDown(PointerDownEvent e) {
+    if (e.kind == PointerDeviceKind.mouse) return;
+    engine.down(e.pointer, e.localPosition, e.timeStamp, radius: _radius(e));
+  }
+
+  void _onMove(PointerMoveEvent e) =>
+      engine.move(e.pointer, e.localPosition, e.timeStamp, radius: _radius(e));
+
+  void _onUp(PointerUpEvent e) => engine.up(e.pointer, e.timeStamp);
+
+  void _onCancel(PointerCancelEvent e) => engine.cancel(e.pointer);
+
+  /// Asks Android not to treat swipes from the pad's edges as "back".
+  void _excludeSystemGestures(Rect? rect) {
+    unawaited(const MethodChannel('mousely/net')
+        .invokeMethod<void>('excludeGestures', {
+      if (rect != null) ...{
+        'left': rect.left,
+        'top': rect.top,
+        'right': rect.right,
+        'bottom': rect.bottom,
+      },
+    }).catchError((Object _) {}));
+  }
+
+  Rect? _excludedRect;
+
+  void _updateExclusion() {
+    final box = _padKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final topLeft = box.localToGlobal(Offset.zero) * ratio;
+    final rect = topLeft & (box.size * ratio);
+    if (rect == _excludedRect) return;
+    _excludedRect = rect;
+    _excludeSystemGestures(rect);
+  }
+
+  // -------------------------------------------------------------------------
 
   @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          Expanded(
+  Widget build(BuildContext context) {
+    final pad = _pad(context);
+    final buttons = _ButtonBar(
+      vertical: widget.buttonsBeside,
+      latched: _leftLatched,
+      onClick: (b) {
+        if (settings.haptics) HapticFeedback.lightImpact();
+        if (b == proto.MouseButton.left && _leftLatched) {
+          setState(() => _leftLatched = false);
+          link.setButton(proto.MouseButton.left, pressed: false);
+          return;
+        }
+        link.click(b);
+      },
+      onLatchLeft: () {
+        if (settings.haptics) HapticFeedback.mediumImpact();
+        setState(() => _leftLatched = !_leftLatched);
+        link.setButton(proto.MouseButton.left, pressed: _leftLatched);
+      },
+    );
+
+    return widget.buttonsBeside
+        ? Row(
+            children: [
+              Expanded(child: pad),
+              const SizedBox(width: MSpace.md),
+              SizedBox(width: 92, child: buttons),
+            ],
+          )
+        : Column(
+            children: [
+              Expanded(child: pad),
+              const SizedBox(height: MSpace.md),
+              SizedBox(height: 64, child: buttons),
+            ],
+          );
+  }
+
+  Widget _pad(BuildContext context) {
+    final phase = engine.phase;
+    final dragging = phase == GesturePhase.dragging ||
+        phase == GesturePhase.dragLocked ||
+        engine.dragArmed ||
+        _leftLatched;
+
+    return LayoutBuilder(builder: (context, constraints) {
+      engine.padSize = constraints.biggest;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _updateExclusion();
+      });
+
+      return Semantics(
+        label: 'Trackpad. Move one finger to move the pointer, tap to click, '
+            'two fingers to scroll.',
+        child: AnimatedContainer(
+          key: _padKey,
+          duration: MMotion.medium,
+          curve: MMotion.standard,
+          decoration: BoxDecoration(
+            color: dragging
+                ? Color.alphaBlend(
+                    MColors.accent.withValues(alpha: 0.06), MColors.surface)
+                : MColors.surface,
+            borderRadius: MRadius.extraLarge,
+            border: Border.all(
+              color: dragging
+                  ? MColors.accent.withValues(alpha: 0.55)
+                  : MColors.border,
+              width: dragging ? 1.5 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: MRadius.extraLarge,
             child: Listener(
+              behavior: HitTestBehavior.opaque,
               onPointerDown: _onDown,
               onPointerMove: _onMove,
               onPointerUp: _onUp,
               onPointerCancel: _onCancel,
-              behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                decoration: BoxDecoration(
-                  color: _dragging
-                      ? MouselyTheme.accent.withValues(alpha: 0.10)
-                      : MouselyTheme.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: _dragging
-                        ? MouselyTheme.accent.withValues(alpha: 0.55)
-                        : MouselyTheme.border,
-                    width: _dragging ? 1.6 : 1,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const RepaintBoundary(
+                    child: CustomPaint(painter: _GridPainter()),
                   ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(painter: _TrackpadTexture()),
-                    ),
-                    if (_ripple != null)
-                      Positioned(
-                        left: _ripple!.dx - 26,
-                        top: _ripple!.dy - 26,
-                        child: const _TapRipple(),
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _TouchPainter(
+                        engine: engine,
+                        ripples: _ripples,
+                        repaint: _repaint,
                       ),
-                    Center(
+                    ),
+                  ),
+                  Positioned(
+                    top: MSpace.md,
+                    left: 0,
+                    right: 0,
+                    child: Center(child: _statusChip(phase)),
+                  ),
+                  Positioned(
+                    bottom: MSpace.md,
+                    left: MSpace.lg,
+                    right: MSpace.lg,
+                    child: IgnorePointer(
                       child: AnimatedOpacity(
-                        opacity: _dragging ? 1 : 0,
-                        duration: const Duration(milliseconds: 140),
-                        child: const _DragBadge(),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 14,
-                      child: Center(
+                        opacity: engine.touches.isEmpty && !dragging ? 1 : 0,
+                        duration: MMotion.slow,
                         child: Text(
-                          _dragging
-                              ? 'Drag locked — lift to drop'
-                              : 'Tap · two-finger tap · two-finger scroll',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          'Tap to click · two fingers to scroll or zoom · '
+                          'three or four to switch',
+                          textAlign: TextAlign.center,
+                          style: MType.caption.copyWith(
+                              color: MColors.textMuted.withValues(alpha: 0.7)),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          _buttonBar(context),
-        ],
-      );
-
-  /// Explicit buttons below the pad, for when a physical click is easier than
-  /// a gesture — for example while the other hand is holding a laptop.
-  Widget _buttonBar(BuildContext context) => SizedBox(
-        height: 62,
-        child: Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: _MouseButton(
-                label: 'Left',
-                onTap: () {
-                  widget.link.click(proto.MouseButton.left);
-                  _haptic();
-                },
-                onLongPress: _dragging ? _endDrag : _beginDrag,
-                active: _dragging,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: _MouseButton(
-                label: 'Middle',
-                onTap: () {
-                  widget.link.click(proto.MouseButton.middle);
-                  _haptic(HapticKind.medium);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 3,
-              child: _MouseButton(
-                label: 'Right',
-                onTap: () {
-                  widget.link.click(proto.MouseButton.right);
-                  _haptic(HapticKind.medium);
-                },
-              ),
-            ),
-          ],
         ),
       );
+    });
+  }
+
+  Widget _statusChip(GesturePhase phase) {
+    final announcement = _announcement;
+    final (String, IconData)? chip = announcement ??
+        switch (phase) {
+          GesturePhase.dragLocked => ('Holding — tap to drop', Icons.pan_tool_rounded),
+          GesturePhase.dragging => ('Dragging', Icons.pan_tool_rounded),
+          _ when engine.dragArmed => ('Move to drag', Icons.pan_tool_alt_rounded),
+          _ when _leftLatched => ('Left button held — tap Left to release',
+              Icons.pan_tool_rounded),
+          _ => null,
+        };
+
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: MMotion.medium,
+        switchInCurve: MMotion.bounce,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(scale: animation, child: child),
+        ),
+        child: chip == null
+            ? const SizedBox.shrink()
+            : Semantics(
+                liveRegion: true,
+                key: ValueKey(chip.$1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: MSpace.md,
+                    vertical: MSpace.sm - 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: MColors.surfaceTop,
+                    borderRadius: MRadius.pill,
+                    border: Border.all(
+                        color: MColors.accent.withValues(alpha: 0.4)),
+                    boxShadow: MElevation.floating,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(chip.$2, size: 16, color: MColors.accent),
+                      const SizedBox(width: MSpace.sm - 2),
+                      Text(chip.$1,
+                          style: MType.bodyStrong.copyWith(fontSize: 13)),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 }
 
-enum HapticKind { light, medium, selection }
+// ---------------------------------------------------------------------------
+// Painting
+// ---------------------------------------------------------------------------
 
-class _MouseButton extends StatefulWidget {
+class _Notifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
+class _Ripple {
+  _Ripple(this.at, this.fingers);
+  final Offset at;
+  final int fingers;
+  final DateTime born = DateTime.now();
+  static const life = Duration(milliseconds: 380);
+}
+
+/// A faint dot grid: texture without noise. Painted once.
+class _GridPainter extends CustomPainter {
+  const _GridPainter();
+
+  static final _dot = Paint()..color = const Color(0x14FFFFFF);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const gap = 22.0;
+    for (var y = gap; y < size.height; y += gap) {
+      for (var x = gap; x < size.width; x += gap) {
+        canvas.drawCircle(Offset(x, y), 1.1, _dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter old) => false;
+}
+
+class _TouchPainter extends CustomPainter {
+  _TouchPainter({
+    required this.engine,
+    required this.ripples,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  final GestureEngine engine;
+  final List<_Ripple> ripples;
+
+  static final _ring = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5
+    ..color = MColors.accent.withValues(alpha: 0.7);
+  static final _ignored = Paint()
+    ..color = MColors.textMuted.withValues(alpha: 0.18);
+  static final _rail = Paint()
+    ..color = MColors.accent.withValues(alpha: 0.5)
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 4;
+  static final _pinch = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..color = MColors.accent.withValues(alpha: 0.35);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final touches = engine.touches.toList();
+    final active = touches.where((t) => t.active).toList();
+
+    // Ignored contacts (palms, resting thumbs) are shown, dimly, so it is
+    // clear why they are not doing anything.
+    for (final t in touches.where((t) => !t.active)) {
+      canvas.drawCircle(t.position, 30, _ignored);
+    }
+
+    for (final t in active) {
+      final glow = Paint()
+        ..shader = RadialGradient(colors: [
+          MColors.accent.withValues(alpha: 0.38),
+          MColors.accent.withValues(alpha: 0),
+        ]).createShader(Rect.fromCircle(center: t.position, radius: 46));
+      canvas.drawCircle(t.position, 46, glow);
+      canvas.drawCircle(t.position, 20, _ring);
+    }
+
+    if (active.length >= 2) {
+      var c = Offset.zero;
+      for (final t in active) {
+        c += t.position;
+      }
+      c /= active.length.toDouble();
+
+      switch (engine.phase) {
+        case GesturePhase.scrolling:
+          // Rails along the edges, like a scrollbar coming alive.
+          canvas.drawLine(Offset(size.width - 8, c.dy - 28),
+              Offset(size.width - 8, c.dy + 28), _rail);
+          canvas.drawLine(Offset(c.dx - 28, size.height - 8),
+              Offset(c.dx + 28, size.height - 8), _rail);
+        case GesturePhase.pinching:
+          var spread = 0.0;
+          for (final t in active) {
+            spread = math.max(spread, (t.position - c).distance);
+          }
+          canvas.drawCircle(c, spread, _pinch);
+        case GesturePhase.swiping:
+          _arrow(canvas, c, engine.swipeDirection);
+        default:
+          break;
+      }
+    }
+
+    final now = DateTime.now();
+    for (final r in ripples) {
+      final t = (now.difference(r.born).inMicroseconds /
+              _Ripple.life.inMicroseconds)
+          .clamp(0.0, 1.0);
+      final eased = Curves.easeOutCubic.transform(t);
+      canvas.drawCircle(
+        r.at,
+        14 + 34 * eased + (r.fingers - 1) * 8 * eased,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5 * (1 - t) + 0.5
+          ..color = MColors.accent.withValues(alpha: 0.6 * (1 - t)),
+      );
+    }
+  }
+
+  void _arrow(Canvas canvas, Offset at, Offset direction) {
+    if (direction == Offset.zero) return;
+    final paint = Paint()
+      ..color = MColors.accent.withValues(alpha: 0.6)
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final tip = at + direction * 70;
+    canvas.drawLine(at + direction * 20, tip, paint);
+    final normal = Offset(-direction.dy, direction.dx);
+    canvas.drawLine(tip, tip - direction * 16 + normal * 12, paint);
+    canvas.drawLine(tip, tip - direction * 16 - normal * 12, paint);
+  }
+
+  @override
+  bool shouldRepaint(_TouchPainter old) => false;
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+
+class _ButtonBar extends StatelessWidget {
+  const _ButtonBar({
+    required this.vertical,
+    required this.latched,
+    required this.onClick,
+    required this.onLatchLeft,
+  });
+
+  final bool vertical;
+  final bool latched;
+  final ValueChanged<proto.MouseButton> onClick;
+  final VoidCallback onLatchLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = [
+      Expanded(
+        flex: 3,
+        child: _MouseButton(
+          label: latched ? 'Release' : 'Left',
+          active: latched,
+          onTap: () => onClick(proto.MouseButton.left),
+          onLongPress: onLatchLeft,
+          hint: 'Long-press to hold for dragging',
+        ),
+      ),
+      const SizedBox(width: MSpace.sm, height: MSpace.sm),
+      Expanded(
+        flex: 2,
+        child: _MouseButton(
+          label: 'Middle',
+          compact: true,
+          onTap: () => onClick(proto.MouseButton.middle),
+        ),
+      ),
+      const SizedBox(width: MSpace.sm, height: MSpace.sm),
+      Expanded(
+        flex: 3,
+        child: _MouseButton(
+          label: 'Right',
+          onTap: () => onClick(proto.MouseButton.right),
+        ),
+      ),
+    ];
+    return vertical ? Column(children: children) : Row(children: children);
+  }
+}
+
+class _MouseButton extends StatelessWidget {
   const _MouseButton({
     required this.label,
     required this.onTap,
     this.onLongPress,
     this.active = false,
+    this.compact = false,
+    this.hint,
   });
 
   final String label;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final bool active;
+  final bool compact;
+  final String? hint;
 
   @override
-  State<_MouseButton> createState() => _MouseButtonState();
-}
-
-class _MouseButtonState extends State<_MouseButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: widget.active
-                ? MouselyTheme.accent.withValues(alpha: 0.18)
-                : _pressed
-                    ? MouselyTheme.surfaceHigh
-                    : MouselyTheme.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: widget.active
-                  ? MouselyTheme.accent.withValues(alpha: 0.6)
-                  : MouselyTheme.border,
-            ),
-          ),
-          child: Text(
-            widget.label,
-            style: TextStyle(
-              color: widget.active
-                  ? MouselyTheme.accent
-                  : MouselyTheme.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      );
-}
-
-class _DragBadge extends StatelessWidget {
-  const _DragBadge();
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: MouselyTheme.accent.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(999),
-          border:
-              Border.all(color: MouselyTheme.accent.withValues(alpha: 0.5)),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.pan_tool_alt_outlined,
-                size: 15, color: MouselyTheme.accent),
-            SizedBox(width: 7),
-            Text('Dragging',
-                style: TextStyle(
-                  color: MouselyTheme.accent,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                )),
-          ],
-        ),
-      );
-}
-
-class _TapRipple extends StatefulWidget {
-  const _TapRipple();
-
-  @override
-  State<_TapRipple> createState() => _TapRippleState();
-}
-
-class _TapRippleState extends State<_TapRipple>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-  )..forward();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final t = Curves.easeOut.transform(_controller.value);
-          return Opacity(
-            opacity: 1 - t,
-            child: Transform.scale(
-              scale: 0.4 + t * 0.9,
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: MouselyTheme.accent.withValues(alpha: 0.8),
-                    width: 2,
-                  ),
-                ),
+  Widget build(BuildContext context) => Semantics(
+        hint: hint,
+        child: MPressable(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          haptic: false,
+          semanticLabel: '$label mouse button',
+          child: AnimatedContainer(
+            duration: MMotion.fast,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? MColors.accentSoft : MColors.surface,
+              borderRadius: MRadius.large,
+              border: Border.all(
+                color: active
+                    ? MColors.accent.withValues(alpha: 0.6)
+                    : MColors.border,
               ),
             ),
-          );
-        },
+            child: Text(
+              label,
+              style: MType.button.copyWith(
+                fontSize: compact ? 13 : 14,
+                color: active ? MColors.accent : MColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
       );
-}
-
-/// A very faint dot grid, so the pad reads as a distinct physical surface
-/// rather than empty space.
-class _TrackpadTexture extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white.withValues(alpha: 0.028);
-    const spacing = 26.0;
-    for (var y = spacing; y < size.height; y += spacing) {
-      for (var x = spacing; x < size.width; x += spacing) {
-        canvas.drawCircle(Offset(x, y), 1.2, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TrackpadTexture oldDelegate) => false;
 }

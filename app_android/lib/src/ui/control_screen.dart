@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
+import 'package:mousely_ui/mousely_ui.dart';
 
 import '../connection.dart';
 import '../storage.dart';
+import '../text_diff.dart';
+import 'gesture_guide.dart';
 import 'presentation.dart';
 import 'settings_screen.dart';
-import 'theme.dart';
 import 'trackpad.dart';
 
-/// The connected experience: a trackpad and a presentation remote, one swipe
-/// apart. Switching between the two is the gesture Mousely is built around —
-/// trackpad while seated, presentation controls once you stand up.
+enum _Mode { trackpad, present }
+
+/// The screen you spend your time on: the trackpad and the presenter.
+///
+/// Adapts to the space it has: portrait puts the mouse buttons under the pad,
+/// landscape puts them beside it, and a tablet shows trackpad and presenter
+/// side by side.
 class ControlScreen extends StatefulWidget {
-  const ControlScreen({
-    required this.link,
-    required this.storage,
-    super.key,
-  });
+  const ControlScreen({required this.link, required this.storage, super.key});
 
   final MouselyLink link;
   final Storage storage;
@@ -27,32 +29,36 @@ class ControlScreen extends StatefulWidget {
 }
 
 class _ControlScreenState extends State<ControlScreen> {
-  int _tab = 0;
+  _Mode _mode = _Mode.trackpad;
+  final _trackpadKey = GlobalKey<TrackpadSurfaceState>();
 
-  /// Whether the typing sheet is currently up, and whether it got there on its
-  /// own. Only a sheet we opened automatically is closed again automatically —
-  /// one the user asked for stays until they dismiss it.
   bool _keyboardOpen = false;
+
+  /// Set when the PC asked for the keyboard rather than the user.
   bool _keyboardWasAutomatic = false;
+
+  /// The sheet's navigator, so the PC can close a keyboard it opened.
   NavigatorState? _keyboardNavigator;
 
-  /// Set while we are closing the sheet ourselves, so the completion handler
-  /// can tell our own pop apart from the user swiping it away.
+  /// Distinguishes us closing the keyboard from the user swiping it away.
   bool _keyboardClosingItself = false;
 
-  /// The user swiped away a sheet we opened for them. Taking that as "not
-  /// now" rather than re-deciding on the next click, we stay out of the way
-  /// until focus leaves the field entirely — or until they ask for the
-  /// keyboard themselves.
+  /// The user swiped away a keyboard we opened for them: stay out of the way
+  /// until focus leaves the text field, or until they ask for it themselves.
   bool _autoKeyboardDeclined = false;
 
   MouselyLink get link => widget.link;
+  AppSettings get settings => widget.storage.settings;
 
   @override
   void initState() {
     super.initState();
     link.addListener(_refresh);
     link.onKeyboardHint = _onKeyboardHint;
+    // First time on the trackpad: show what the fingers can do.
+    if (!settings.guideSeen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showGuide());
+    }
   }
 
   @override
@@ -62,13 +68,46 @@ class _ControlScreenState extends State<ControlScreen> {
     super.dispose();
   }
 
-  /// The PC has told us where focus landed after a click.
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showGuide() async {
+    if (!mounted) return;
+    settings.guideSeen = true;
+    await widget.storage.saveSettings();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const GestureGuideScreen()),
+    );
+  }
+
+  void _onSettingsChanged() {
+    _trackpadKey.currentState?.reloadSettings();
+    link.sendFeel();
+    setState(() {});
+  }
+
+  Future<void> _openSettings() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsScreen(
+            link: link,
+            storage: widget.storage,
+            onChanged: _onSettingsChanged,
+          ),
+        ),
+      );
+
+  // -------------------------------------------------------------------------
+  // Keyboard
+  // -------------------------------------------------------------------------
+
   void _onKeyboardHint(bool textFieldFocused) {
-    if (!mounted || !widget.storage.settings.autoKeyboard) return;
+    if (!mounted || !settings.autoKeyboard) return;
 
     if (!textFieldFocused) {
-      // Focus has left the field, which clears the slate: the next text field
-      // the user clicks is a fresh decision.
+      // Focus left the field, which clears the slate: the next field the user
+      // clicks is a fresh decision.
       _autoKeyboardDeclined = false;
       if (_keyboardOpen && _keyboardWasAutomatic) {
         _keyboardClosingItself = true;
@@ -78,295 +117,26 @@ class _ControlScreenState extends State<ControlScreen> {
     }
 
     if (_keyboardOpen || _autoKeyboardDeclined) return;
-
-    // Presentation mode is a standing-up, no-typing mode. A hint that arrives
-    // just after the user switched tabs should not drag them back.
-    if (_tab != 0) return;
-
+    // Presenting is a standing-up, no-typing mode.
+    if (_mode != _Mode.trackpad && !_isTablet(context)) return;
     _openKeyboard(automatic: true);
   }
 
-  void _refresh() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              _topBar(context),
-              _modeSwitch(context),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _tab == 0
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: TrackpadSurface(
-                          link: link,
-                          settings: widget.storage.settings,
-                        ),
-                      )
-                    : PresentationPanel(
-                        link: link,
-                        settings: widget.storage.settings,
-                        onSettingsChanged: () =>
-                            widget.storage.saveSettings(),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _topBar(BuildContext context) {
-    final reconnecting = link.state != LinkState.connected;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
-      child: Row(
-        children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: reconnecting ? MouselyTheme.warn : MouselyTheme.good,
-              boxShadow: [
-                BoxShadow(
-                  color: (reconnecting ? MouselyTheme.warn : MouselyTheme.good)
-                      .withValues(alpha: 0.5),
-                  blurRadius: 8,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  link.currentHost?.hostName ?? 'Connected',
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                // Only this line listens to latency, so a ping updates one
-                // label rather than rebuilding the screen.
-                ValueListenableBuilder<int?>(
-                  valueListenable: link.latencyMs,
-                  builder: (context, latency, _) => Text(
-                    reconnecting
-                        ? (link.message ?? 'Reconnecting…')
-                        : latency == null
-                            ? 'Connected'
-                            : '$latency ms',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.keyboard_alt_outlined, size: 21),
-            color: MouselyTheme.textSecondary,
-            tooltip: 'Type on the PC',
-            onPressed: _openKeyboard,
-          ),
-          IconButton(
-            icon: const Icon(Icons.tune, size: 21),
-            color: MouselyTheme.textSecondary,
-            tooltip: 'Settings',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SettingsScreen(
-                  link: link,
-                  storage: widget.storage,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _modeSwitch(BuildContext context) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: MouselyTheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: MouselyTheme.border),
-        ),
-        child: Row(
-          children: [
-            _modeTab(context, 0, Icons.touch_app_outlined, 'Trackpad'),
-            _modeTab(context, 1, Icons.co_present_outlined, 'Present'),
-          ],
-        ),
-      );
-
-  Widget _modeTab(BuildContext context, int index, IconData icon, String label) {
-    final selected = _tab == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          if (_tab == index) return;
-          HapticFeedback.selectionClick();
-          setState(() => _tab = index);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration: BoxDecoration(
-            color: selected ? MouselyTheme.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 17,
-                color:
-                    selected ? Colors.white : MouselyTheme.textSecondary,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color:
-                      selected ? Colors.white : MouselyTheme.textSecondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// A sheet that forwards typing to the PC, including Enter and Backspace,
-  /// for filling in a URL or a login without walking back to the keyboard.
   void _openKeyboard({bool automatic = false}) {
     if (_keyboardOpen) return;
-
-    final controller = TextEditingController();
-    var previous = '';
-
     _keyboardOpen = true;
     _keyboardWasAutomatic = automatic;
     _keyboardClosingItself = false;
     _keyboardNavigator = Navigator.of(context);
-
-    // Asking for the keyboard by hand withdraws any earlier refusal.
     if (!automatic) _autoKeyboardDeclined = false;
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: MouselyTheme.surface,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Type on the PC',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text('Everything you type here is sent as you type it.',
-                style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              style: const TextStyle(color: MouselyTheme.textPrimary),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: MouselyTheme.background,
-                enabledBorder: OutlineInputBorder(
-                  borderSide: const BorderSide(color: MouselyTheme.border),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderSide: const BorderSide(color: MouselyTheme.accent),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onChanged: (value) {
-                // Send only what changed, so held-down backspace and fast
-                // typing both behave.
-                if (value.length > previous.length &&
-                    value.startsWith(previous)) {
-                  link.typeText(value.substring(previous.length));
-                } else if (value.length < previous.length &&
-                    previous.startsWith(value)) {
-                  for (var i = 0; i < previous.length - value.length; i++) {
-                    link.key(proto.SpecialKey.backspace);
-                  }
-                }
-                previous = value;
-              },
-              onSubmitted: (_) {
-                link.key(proto.SpecialKey.enter);
-                controller.clear();
-                previous = '';
-              },
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: MouselyButton(
-                    label: 'Enter',
-                    compact: true,
-                    height: 46,
-                    onPressed: () {
-                      link.key(proto.SpecialKey.enter);
-                      controller.clear();
-                      previous = '';
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MouselyButton(
-                    label: 'Tab',
-                    compact: true,
-                    height: 46,
-                    onPressed: () => link.key(proto.SpecialKey.tab),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MouselyButton(
-                    label: 'Esc',
-                    compact: true,
-                    height: 46,
-                    onPressed: () => link.key(proto.SpecialKey.escape),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      builder: (context) => _KeyboardSheet(link: link),
     ).whenComplete(() {
-      // Covers every way the sheet can go away: the close button, a swipe
-      // down, the back gesture, or us popping it when focus left the field.
-      // Only the first three are the user saying no.
+      // Every way the sheet can close passes through here. Only the user
+      // dismissing a sheet we opened counts as "not now".
       if (_keyboardWasAutomatic && !_keyboardClosingItself) {
         _autoKeyboardDeclined = true;
       }
@@ -375,5 +145,388 @@ class _ControlScreenState extends State<ControlScreen> {
       _keyboardClosingItself = false;
       _keyboardNavigator = null;
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Layout
+  // -------------------------------------------------------------------------
+
+  static bool _isTablet(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.shortestSide >= 600 && size.width >= 840;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final landscape = size.width > size.height;
+    final tablet = _isTablet(context);
+
+    final trackpad = TrackpadSurface(
+      key: _trackpadKey,
+      link: link,
+      settings: settings,
+      buttonsBeside: landscape && !tablet,
+    );
+    final presenter = PresentationPanel(
+      link: link,
+      settings: settings,
+      onSettingsChanged: widget.storage.saveSettings,
+    );
+
+    final Widget body;
+    if (tablet) {
+      body = Padding(
+        padding: const EdgeInsets.fromLTRB(MSpace.lg, 0, MSpace.lg, MSpace.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: trackpad),
+            const SizedBox(width: MSpace.lg),
+            SizedBox(width: 380, child: presenter),
+          ],
+        ),
+      );
+    } else {
+      body = AnimatedSwitcher(
+        duration: MMotion.medium,
+        switchInCurve: MMotion.emphasized,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) {
+          final fromRight = child.key == const ValueKey(_Mode.present);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: Offset(fromRight ? 0.06 : -0.06, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: _mode == _Mode.trackpad
+            ? Padding(
+                key: const ValueKey(_Mode.trackpad),
+                padding: const EdgeInsets.fromLTRB(
+                    MSpace.lg, 0, MSpace.lg, MSpace.lg),
+                child: trackpad,
+              )
+            : KeyedSubtree(
+                key: const ValueKey(_Mode.present), child: presenter),
+      );
+    }
+
+    final modeSwitch = MSegmented<_Mode>(
+      value: _mode,
+      height: 42,
+      segments: const [
+        MChoice(_Mode.trackpad, 'Trackpad', icon: Icons.touch_app_rounded),
+        MChoice(_Mode.present, 'Present', icon: Icons.co_present_rounded),
+      ],
+      onChanged: (m) => setState(() => _mode = m),
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                _TopBar(
+                  link: link,
+                  onKeyboard: _openKeyboard,
+                  onSettings: _openSettings,
+                  center: landscape && !tablet ? modeSwitch : null,
+                ),
+                if (!landscape && !tablet)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        MSpace.lg, 0, MSpace.lg, MSpace.md),
+                    child: modeSwitch,
+                  ),
+                Expanded(child: body),
+              ],
+            ),
+            _ReconnectOverlay(link: link),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.link,
+    required this.onKeyboard,
+    required this.onSettings,
+    this.center,
+  });
+
+  final MouselyLink link;
+  final VoidCallback onKeyboard;
+  final VoidCallback onSettings;
+  final Widget? center;
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = link.connected;
+    final status = Expanded(
+      child: Row(
+        children: [
+          MStatusDot(
+            color: connected ? MColors.good : MColors.warn,
+            pulse: !connected,
+          ),
+          const SizedBox(width: MSpace.sm),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  link.currentHost?.hostName ?? 'PC',
+                  overflow: TextOverflow.ellipsis,
+                  style: MType.title,
+                ),
+                // Only this line listens to latency, so a ping repaints one
+                // label rather than the screen.
+                ValueListenableBuilder<int?>(
+                  valueListenable: link.latencyMs,
+                  builder: (context, latency, _) => Text(
+                    !connected
+                        ? 'Reconnecting…'
+                        : latency == null
+                            ? 'Connected · encrypted'
+                            : '$latency ms · encrypted',
+                    style: MType.caption.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding:
+          const EdgeInsets.fromLTRB(MSpace.xl, MSpace.sm, MSpace.sm, MSpace.md),
+      child: Row(
+        children: [
+          status,
+          if (center != null) ...[
+            SizedBox(width: 300, child: center),
+            const Spacer(),
+          ],
+          IconButton(
+            tooltip: 'Type on the PC',
+            icon: const Icon(Icons.keyboard_rounded),
+            onPressed: onKeyboard,
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: onSettings,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Covers the controls while the link is down, so nothing the user does is
+/// silently dropped, and offers the way out.
+class _ReconnectOverlay extends StatelessWidget {
+  const _ReconnectOverlay({required this.link});
+
+  final MouselyLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final down = !link.connected;
+    return Positioned.fill(
+      child: IgnorePointer(
+        ignoring: !down,
+        child: AnimatedOpacity(
+          opacity: down ? 1 : 0,
+          duration: MMotion.medium,
+          child: ColoredBox(
+            color: MColors.background.withValues(alpha: 0.8),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 380),
+                child: Padding(
+                  padding: const EdgeInsets.all(MSpace.xxl),
+                  child: MCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        ),
+                        const SizedBox(height: MSpace.lg),
+                        Text(
+                          'Reconnecting to '
+                          '${link.currentHost?.hostName ?? 'your PC'}',
+                          textAlign: TextAlign.center,
+                          style: MType.title,
+                        ),
+                        const SizedBox(height: MSpace.xs),
+                        Text(
+                          link.message ?? 'Trying to reach it again…',
+                          textAlign: TextAlign.center,
+                          style: MType.caption,
+                        ),
+                        const SizedBox(height: MSpace.lg),
+                        MButton(
+                          label: 'Choose another PC',
+                          kind: MButtonKind.ghost,
+                          height: 44,
+                          onPressed: link.disconnect,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Typing on the PC. Each change is mirrored as keystrokes, so autocorrect,
+/// suggestions and edits in the middle all arrive correctly.
+class _KeyboardSheet extends StatefulWidget {
+  const _KeyboardSheet({required this.link});
+
+  final MouselyLink link;
+
+  @override
+  State<_KeyboardSheet> createState() => _KeyboardSheetState();
+}
+
+class _KeyboardSheetState extends State<_KeyboardSheet> {
+  final _controller = TextEditingController();
+  String _sent = '';
+
+  MouselyLink get link => widget.link;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    final diff = textDiff(_sent, value);
+    for (var i = 0; i < diff.backspaces; i++) {
+      link.key(proto.SpecialKey.backspace);
+    }
+    if (diff.insert.isNotEmpty) link.typeText(diff.insert);
+    _sent = value;
+  }
+
+  void _key(proto.SpecialKey key) {
+    HapticFeedback.selectionClick();
+    link.key(key);
+  }
+
+  void _enter() {
+    _key(proto.SpecialKey.enter);
+    _controller.clear();
+    _sent = '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, VoidCallback onTap, {IconData? icon}) => Padding(
+          padding: const EdgeInsets.only(right: MSpace.sm),
+          child: MPressable(
+            onTap: onTap,
+            haptic: false,
+            semanticLabel: label,
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: MSpace.md),
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: MColors.surfaceHigh,
+                borderRadius: MRadius.small,
+                border:
+                    Border.fromBorderSide(BorderSide(color: MColors.border)),
+              ),
+              child: icon != null
+                  ? Icon(icon, size: 18, color: MColors.textSecondary)
+                  : Text(label,
+                      style: MType.bodyStrong.copyWith(fontSize: 13)),
+            ),
+          ),
+        );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        MSpace.xl,
+        0,
+        MSpace.xl,
+        MediaQuery.viewInsetsOf(context).bottom + MSpace.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Type on the PC', style: MType.headline),
+          const SizedBox(height: MSpace.xs),
+          const Text('Sent as you type. Corrections are mirrored too.',
+              style: MType.caption),
+          const SizedBox(height: MSpace.lg),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            style: MType.bodyStrong.copyWith(fontSize: 16),
+            textInputAction: TextInputAction.send,
+            decoration: const InputDecoration(hintText: 'Start typing…'),
+            onChanged: _onChanged,
+            onSubmitted: (_) => _enter(),
+          ),
+          const SizedBox(height: MSpace.md),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                chip('Enter', _enter),
+                chip('Tab', () => _key(proto.SpecialKey.tab)),
+                chip('Esc', () => _key(proto.SpecialKey.escape)),
+                chip('Backspace', () => _key(proto.SpecialKey.backspace),
+                    icon: Icons.backspace_outlined),
+                chip('Delete', () => _key(proto.SpecialKey.delete)),
+                chip('Left', () => _key(proto.SpecialKey.arrowLeft),
+                    icon: Icons.keyboard_arrow_left_rounded),
+                chip('Up', () => _key(proto.SpecialKey.arrowUp),
+                    icon: Icons.keyboard_arrow_up_rounded),
+                chip('Down', () => _key(proto.SpecialKey.arrowDown),
+                    icon: Icons.keyboard_arrow_down_rounded),
+                chip('Right', () => _key(proto.SpecialKey.arrowRight),
+                    icon: Icons.keyboard_arrow_right_rounded),
+                chip('Home', () => _key(proto.SpecialKey.home)),
+                chip('End', () => _key(proto.SpecialKey.end)),
+                chip('Page up', () => _key(proto.SpecialKey.pageUp)),
+                chip('Page down', () => _key(proto.SpecialKey.pageDown)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

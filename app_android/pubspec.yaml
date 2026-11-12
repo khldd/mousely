@@ -39,6 +39,8 @@ dependencies:
   device_info_plus: ^13.2.0
   mousely_protocol:
     path: ../protocol
+  mousely_ui:
+    path: ../ui_kit
   flutter_secure_storage: ^11.2.0
   mobile_scanner: ^7.5.0
   crypto: ^3.0.8

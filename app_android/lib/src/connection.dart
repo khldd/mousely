@@ -518,6 +518,7 @@ class MouselyLink extends ChangeNotifier {
     _reconnectAttempts = 0;
     _startKeepAlive(generation);
     _setState(LinkState.connected, updated.hostName);
+    sendFeel();
     return true;
   }
 
@@ -890,6 +891,29 @@ class MouselyLink extends ChangeNotifier {
   }
 
   void key(proto.SpecialKey key) => _sendDiscrete(proto.KeyPress(key));
+
+  void gesture(proto.GestureAction action) =>
+      _sendDiscrete(proto.GestureCommand(action));
+
+  /// Pinch zoom. Small steps are summed and sent with the motion of the same
+  /// frame, so a pinch is not a flood of tiny messages.
+  double _pendingZoom = 0;
+
+  void zoom(double notches) {
+    if (!connected || !notches.isFinite) return;
+    _pendingZoom += notches;
+    if (_pendingZoom.abs() < 0.05) return;
+    final amount = _pendingZoom;
+    _pendingZoom = 0;
+    _send(proto.ZoomCommand(amount));
+  }
+
+  /// Tells the PC how the pointer should feel. Sent at the start of every
+  /// session and whenever the settings change.
+  void sendFeel() {
+    if (!connected) return;
+    _send(storage.settings.feel);
+  }
 
   void _send(proto.ClientMessage message) =>
       _sendRaw(proto.Codec.encodeClient(message));

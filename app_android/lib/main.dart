@@ -8,20 +8,21 @@ import 'src/discovery.dart';
 import 'src/storage.dart';
 import 'src/ui/connect_screen.dart';
 import 'src/ui/control_screen.dart';
-import 'src/ui/theme.dart';
+import 'package:mousely_ui/mousely_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  // Every orientation: the trackpad and presenter adapt to landscape and to
+  // tablets. Drawn edge to edge, behind transparent system bars.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: MouselyTheme.background,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: false,
   ));
 
   final storage = await Storage.load();
@@ -138,7 +139,7 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Mousely',
         debugShowCheckedModeBanner: false,
-        theme: MouselyTheme.dark,
+        theme: buildMouselyTheme(),
         // Stay on the controls through a dropped connection rather than
         // throwing the user back to the picker. Reconnection is automatic, and
         // the control screen shows the reconnecting state in its header —

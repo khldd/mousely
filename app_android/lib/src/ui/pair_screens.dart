@@ -6,7 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
 
 import '../connection.dart';
-import 'theme.dart';
+import 'package:mousely_ui/mousely_ui.dart';
 
 /// What to tell the user for each way pairing can end.
 String describeOutcome(PairOutcome outcome) => switch (outcome) {
@@ -142,7 +142,7 @@ class _CameraError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-        color: MouselyTheme.background,
+        color: MColors.background,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
@@ -150,7 +150,7 @@ class _CameraError extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.no_photography_outlined,
-                    size: 40, color: MouselyTheme.textMuted),
+                    size: 40, color: MColors.textMuted),
                 const SizedBox(height: 16),
                 Text(
                   error.errorCode == MobileScannerErrorCode.permissionDenied
@@ -259,7 +259,7 @@ class _CodePairScreenState extends State<CodePairScreen> {
                 child: IconButton(
                   tooltip: 'Back',
                   icon: const Icon(Icons.arrow_back),
-                  color: MouselyTheme.textSecondary,
+                  color: MColors.textSecondary,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
@@ -285,10 +285,10 @@ class _CodePairScreenState extends State<CodePairScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: _error != null
-                        ? MouselyTheme.bad
+                        ? MColors.bad
                         : stage == PairStage.awaitingApproval
-                            ? MouselyTheme.warn
-                            : MouselyTheme.textSecondary,
+                            ? MColors.warn
+                            : MColors.textSecondary,
                     fontSize: 14,
                     height: 1.35,
                   ),
@@ -332,22 +332,22 @@ class _CodeBoxes extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 2),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: MouselyTheme.surface,
+          color: MColors.surface,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: error
-                ? MouselyTheme.bad.withValues(alpha: 0.6)
+                ? MColors.bad.withValues(alpha: 0.6)
                 : filled
-                    ? MouselyTheme.accent
+                    ? MColors.accent
                     : i == code.length
-                        ? MouselyTheme.textMuted
-                        : MouselyTheme.border,
+                        ? MColors.textMuted
+                        : MColors.border,
           ),
         ),
         child: Text(
           filled ? code[i] : '',
           style: const TextStyle(
-            color: MouselyTheme.textPrimary,
+            color: MColors.textPrimary,
             fontSize: 20,
             fontWeight: FontWeight.w600,
           ),
@@ -440,17 +440,17 @@ class _KeypadKeyState extends State<_KeypadKey> {
             height: 58,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _pressed ? MouselyTheme.surfaceHigh : MouselyTheme.surface,
+              color: _pressed ? MColors.surfaceHigh : MColors.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: MouselyTheme.border),
+              border: Border.all(color: MColors.border),
             ),
             child: widget.label == '<'
                 ? const Icon(Icons.backspace_outlined,
-                    size: 19, color: MouselyTheme.textSecondary)
+                    size: 19, color: MColors.textSecondary)
                 : Text(
                     widget.label,
                     style: const TextStyle(
-                      color: MouselyTheme.textPrimary,
+                      color: MColors.textPrimary,
                       fontSize: 23,
                       fontWeight: FontWeight.w500,
                     ),

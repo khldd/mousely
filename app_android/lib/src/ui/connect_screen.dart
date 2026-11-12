@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
+import 'package:mousely_ui/mousely_ui.dart';
 
 import '../connection.dart';
 import '../discovery.dart';
 import '../storage.dart';
 import 'pair_screens.dart';
-import 'theme.dart';
 
 /// Your PCs, and pairing a new one.
 ///
@@ -70,10 +70,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
     if (!mounted) return;
     setState(() {
       _pairing = false;
-      _pairError = outcome == PairOutcome.paired ||
-              outcome == PairOutcome.cancelled
-          ? null
-          : describeOutcome(outcome);
+      _pairError =
+          outcome == PairOutcome.paired || outcome == PairOutcome.cancelled
+              ? null
+              : describeOutcome(outcome);
     });
   }
 
@@ -100,14 +100,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: MouselyTheme.surface,
-        title: const Text('PC address',
-            style: TextStyle(color: MouselyTheme.textPrimary, fontSize: 17)),
+        title: const Text('PC address'),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(color: MouselyTheme.textPrimary),
+          style: MType.bodyStrong,
           decoration: const InputDecoration(
             hintText: '192.168.1.20',
             helperText: 'Shown under "Networks" in Mousely Host',
@@ -119,7 +117,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
             child: const Text('Next'),
           ),
@@ -140,6 +138,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
   }
 
   Future<void> _forget(SavedHost host) async {
+    final confirmed = await showMConfirm(
+      context,
+      title: 'Forget ${host.hostName}?',
+      message: 'You will need to pair again to use it.',
+      confirmLabel: 'Forget',
+      destructive: true,
+    );
+    if (!confirmed) return;
     if (link.currentHost?.hostId == host.hostId) await link.disconnect();
     await widget.storage.forgetHost(host.hostId);
     _refresh();
@@ -149,218 +155,287 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final saved = widget.storage.hosts;
     final savedIds = {for (final h in saved) h.hostId};
     final pairable = widget.discovery.hosts
         .where((b) => b.pairingOpen && !savedIds.contains(b.hostId))
         .toList();
+    final searching = pairable.isEmpty &&
+        saved.every((h) => widget.discovery.beaconFor(h.hostId) == null);
+
+    final content = [
+      const SizedBox(height: MSpace.xxl),
+      _Header(searching: searching && widget.discovery.listening),
+      const SizedBox(height: MSpace.xxxl),
+      if (link.state == LinkState.failed) ...[
+        _failureBanner(),
+        const SizedBox(height: MSpace.xl),
+      ],
+      if (saved.isNotEmpty) ...[
+        const MSectionLabel('Your PCs'),
+        for (final host in saved) ...[
+          _HostTile(
+            title: host.hostName,
+            subtitle: widget.discovery.beaconFor(host.hostId) != null
+                ? 'Nearby · tap to connect'
+                : 'Last seen at ${host.lastAddress}',
+            online: widget.discovery.beaconFor(host.hostId) != null,
+            busy: link.currentHost?.hostId == host.hostId &&
+                link.state == LinkState.connecting,
+            onTap: () => link.connectTo(host),
+            onForget: () => _forget(host),
+          ),
+          const SizedBox(height: MSpace.sm),
+        ],
+        const SizedBox(height: MSpace.lg),
+      ],
+      const MSectionLabel('Add a PC'),
+      MButton(
+        label: _pairing ? 'Pairing…' : 'Scan the code on your PC',
+        icon: Icons.qr_code_scanner_rounded,
+        kind: MButtonKind.primary,
+        height: 56,
+        busy: _pairing,
+        onPressed: _scan,
+      ),
+      AnimatedSize(
+        duration: MMotion.medium,
+        child: _pairError == null
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(top: MSpace.md),
+                child: MBanner(
+                  kind: MBannerKind.error,
+                  message: _pairError!,
+                ),
+              ),
+      ),
+      const SizedBox(height: MSpace.sm),
+      for (final beacon in pairable) ...[
+        _HostTile(
+          title: beacon.hostName ?? beacon.address,
+          subtitle: 'Ready to pair · type its code',
+          online: true,
+          onTap: () => _typeCode(
+            address: beacon.address,
+            port: beacon.port,
+            hostName: beacon.hostName,
+          ),
+        ),
+        const SizedBox(height: MSpace.sm),
+      ],
+      MButton(
+        label: 'Type a code instead',
+        icon: Icons.dialpad_rounded,
+        kind: MButtonKind.ghost,
+        height: 48,
+        onPressed: _typeCodeManually,
+      ),
+      const SizedBox(height: MSpace.xl),
+      const _HowTo(),
+      const SizedBox(height: MSpace.xxl),
+    ];
 
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
-          children: [
-            _brand(context),
-            const SizedBox(height: 28),
-            if (link.state == LinkState.failed) ...[
-              _failureBanner(context),
-              const SizedBox(height: 20),
-            ],
-            if (saved.isNotEmpty) ...[
-              Text('YOUR PCS', style: text.labelLarge),
-              const SizedBox(height: 10),
-              for (final host in saved)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _HostTile(
-                    title: host.hostName,
-                    subtitle: widget.discovery.beaconFor(host.hostId) != null
-                        ? 'Nearby'
-                        : 'Last seen at ${host.lastAddress}',
-                    online: widget.discovery.beaconFor(host.hostId) != null,
-                    busy: link.currentHost?.hostId == host.hostId &&
-                        link.state == LinkState.connecting,
-                    onTap: () => link.connectTo(host),
-                    onForget: () => _forget(host),
-                  ),
-                ),
-              const SizedBox(height: 18),
-            ],
-            Text('ADD A PC', style: text.labelLarge),
-            const SizedBox(height: 10),
-            MouselyButton(
-              icon: Icons.qr_code_scanner,
-              label: _pairing ? 'Pairing…' : 'Scan the code on your PC',
-              active: true,
-              height: 60,
-              onPressed: _pairing ? () {} : _scan,
+        child: Center(
+          child: ConstrainedBox(
+            // On a tablet or in landscape, a comfortable column rather than a
+            // line of text stretched across the screen.
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: MSpace.xl),
+              children: content,
             ),
-            if (_pairError != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _pairError!,
-                style: const TextStyle(color: MouselyTheme.bad, fontSize: 13),
-              ),
-            ],
-            const SizedBox(height: 10),
-            for (final beacon in pairable)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _HostTile(
-                  title: beacon.hostName ?? beacon.address,
-                  subtitle: 'Ready to pair · type its code',
-                  online: true,
-                  onTap: () => _typeCode(
-                    address: beacon.address,
-                    port: beacon.port,
-                    hostName: beacon.hostName,
-                  ),
-                ),
-              ),
-            MouselyButton(
-              icon: Icons.dialpad,
-              label: 'Type a code instead',
-              compact: true,
-              height: 50,
-              onPressed: _typeCodeManually,
-            ),
-            const SizedBox(height: 20),
-            _howTo(context),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _brand(BuildContext context) => Column(
+  Widget _failureBanner() {
+    final host = link.currentHost;
+    final needsPairing = link.failure == LinkFailure.revoked ||
+        link.failure == LinkFailure.identityChanged;
+
+    return MBanner(
+      kind: link.failure == LinkFailure.identityChanged
+          ? MBannerKind.warning
+          : MBannerKind.error,
+      icon: link.failure == LinkFailure.identityChanged
+          ? Icons.gpp_maybe_rounded
+          : null,
+      title: host == null ? null : 'Could not connect to ${host.hostName}',
+      message: link.message ?? 'Could not connect.',
+      actions: [
+        TextButton(
+          onPressed: link.disconnect,
+          child: const Text('Dismiss'),
+        ),
+        if (needsPairing && host != null)
+          TextButton(
+            onPressed: () async {
+              await widget.storage.forgetHost(host.hostId);
+              await link.disconnect();
+              await _scan();
+            },
+            child: const Text('Pair again'),
+          )
+        else
+          TextButton(onPressed: link.retry, child: const Text('Retry')),
+      ],
+    );
+  }
+}
+
+/// The brand mark, with radar rings while the phone looks for PCs.
+class _Header extends StatefulWidget {
+  const _Header({required this.searching});
+
+  final bool searching;
+
+  @override
+  State<_Header> createState() => _HeaderState();
+}
+
+class _HeaderState extends State<_Header> with SingleTickerProviderStateMixin {
+  late final AnimationController _radar = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Header old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    // Respect "remove animations" in the phone's accessibility settings.
+    final reduce = WidgetsBinding
+        .instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+    if (widget.searching && !reduce) {
+      if (!_radar.isAnimating) _radar.repeat();
+    } else {
+      _radar.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _radar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
         children: [
-          Container(
-            width: 62,
-            height: 62,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF6C8CFF), Color(0xFF4C68D8)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: MouselyTheme.accent.withValues(alpha: 0.35),
-                  blurRadius: 26,
-                  offset: const Offset(0, 8),
-                ),
+          SizedBox(
+            width: 180,
+            height: 120,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (widget.searching)
+                  AnimatedBuilder(
+                    animation: _radar,
+                    builder: (context, _) => CustomPaint(
+                      size: const Size(180, 120),
+                      painter: _RadarPainter(_radar.value),
+                    ),
+                  ),
+                const MBrandMark(size: 68),
               ],
             ),
-            child: const Icon(Icons.mouse_outlined,
-                size: 32, color: Colors.white),
           ),
-          const SizedBox(height: 16),
-          Text('Mousely', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 6),
-          Text(
-            'Control your PC from your phone',
-            style: Theme.of(context).textTheme.bodyMedium,
+          const SizedBox(height: MSpace.lg),
+          const Text('Mousely', style: MType.display),
+          const SizedBox(height: MSpace.xs),
+          AnimatedSwitcher(
+            duration: MMotion.medium,
+            child: Text(
+              widget.searching
+                  ? 'Looking for your PC on this Wi-Fi…'
+                  : 'Your PC, from your phone',
+              key: ValueKey(widget.searching),
+              style: MType.body,
+            ),
           ),
         ],
       );
+}
 
-  Widget _failureBanner(BuildContext context) {
-    final host = link.currentHost;
-    final revoked = link.failure == LinkFailure.revoked ||
-        link.failure == LinkFailure.identityChanged;
+class _RadarPainter extends CustomPainter {
+  _RadarPainter(this.t);
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: MouselyTheme.bad.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: MouselyTheme.bad.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                link.failure == LinkFailure.identityChanged
-                    ? Icons.gpp_maybe_outlined
-                    : Icons.error_outline,
-                size: 18,
-                color: MouselyTheme.bad,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  link.message ?? 'Could not connect.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => link.disconnect(),
-                child: const Text('Dismiss'),
-              ),
-              if (revoked && host != null)
-                TextButton(
-                  onPressed: () async {
-                    await _forget(host);
-                    await _scan();
-                  },
-                  child: const Text('Pair again'),
-                )
-              else
-                TextButton(
-                  onPressed: link.retry,
-                  child: const Text('Retry'),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    for (var i = 0; i < 3; i++) {
+      final p = (t + i / 3) % 1;
+      canvas.drawCircle(
+        center,
+        34 + p * 56,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = MColors.accent.withValues(alpha: 0.4 * (1 - p)),
+      );
+    }
   }
 
-  Widget _howTo(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    Widget step(String n, String body) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+  @override
+  bool shouldRepaint(_RadarPainter old) => old.t != t;
+}
+
+class _HowTo extends StatelessWidget {
+  const _HowTo();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(int n, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: MSpace.md),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 20,
-                height: 20,
+                width: 22,
+                height: 22,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
-                  color: MouselyTheme.surfaceHigh,
+                  color: MColors.surfaceTop,
                   shape: BoxShape.circle,
                 ),
-                child: Text(n,
-                    style: const TextStyle(
-                        color: MouselyTheme.textSecondary, fontSize: 11)),
+                child: Text('$n',
+                    style: MType.caption.copyWith(
+                        color: MColors.textSecondary,
+                        fontWeight: FontWeight.w700)),
               ),
-              const SizedBox(width: 10),
-              Expanded(child: Text(body, style: text.bodySmall)),
+              const SizedBox(width: MSpace.md),
+              Expanded(child: Text(text, style: MType.body)),
             ],
           ),
         );
 
-    return MouselyCard(
+    return MCard(
+      label: 'How to pair',
+      padding: const EdgeInsets.fromLTRB(
+          MSpace.lg, MSpace.lg, MSpace.lg, MSpace.xs),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          step('1', 'Run Mousely Host on your PC, on the same Wi-Fi as this '
+          step(1, 'Run Mousely Host on your PC, on the same Wi-Fi as this '
               'phone.'),
-          step('2', 'In Mousely Host, press "Pair a phone".'),
-          step('3', 'Scan the code it shows. Pairing closes again by itself.'),
+          step(2, 'In Mousely Host, press "Pair a phone".'),
+          step(3, 'Scan the code it shows. Pairing closes again by itself, '
+              'and everything between the two is encrypted.'),
         ],
       ),
     );
@@ -385,83 +460,80 @@ class _HostTile extends StatelessWidget {
   final VoidCallback? onForget;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: MouselyTheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: online
-                    ? MouselyTheme.accent.withValues(alpha: 0.32)
-                    : MouselyTheme.border,
+  Widget build(BuildContext context) => MPressable(
+        onTap: onTap,
+        semanticLabel: '$title. $subtitle',
+        child: AnimatedContainer(
+          duration: MMotion.medium,
+          padding: const EdgeInsets.fromLTRB(
+              MSpace.lg, MSpace.md, MSpace.xs, MSpace.md),
+          decoration: BoxDecoration(
+            color: MColors.surface,
+            borderRadius: MRadius.large,
+            border: Border.all(
+              color: online
+                  ? MColors.accent.withValues(alpha: 0.35)
+                  : MColors.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  MIconTile(
+                    Icons.desktop_windows_rounded,
+                    color: online ? MColors.accent : MColors.textMuted,
+                    size: 44,
+                  ),
+                  if (online)
+                    const Positioned(
+                      right: -3,
+                      bottom: -3,
+                      child: MStatusDot(color: MColors.good),
+                    ),
+                ],
               ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: MouselyTheme.surfaceHigh,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: busy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          Icons.desktop_windows_outlined,
-                          size: 19,
-                          color: online
-                              ? MouselyTheme.good
-                              : MouselyTheme.textMuted,
-                        ),
+              const SizedBox(width: MSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        overflow: TextOverflow.ellipsis, style: MType.title),
+                    const SizedBox(height: MSpace.xxs),
+                    Text(subtitle, style: MType.caption),
+                  ],
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(subtitle,
-                          style: Theme.of(context).textTheme.bodySmall),
-                    ],
+              ),
+              if (busy)
+                const Padding(
+                  padding: EdgeInsets.all(MSpace.md),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+                )
+              else if (onForget != null)
+                PopupMenuButton<void>(
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_vert_rounded,
+                      color: MColors.textMuted),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      onTap: onForget,
+                      child: const Text('Forget this PC'),
+                    ),
+                  ],
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.only(right: MSpace.sm),
+                  child: Icon(Icons.chevron_right_rounded,
+                      color: MColors.textMuted),
                 ),
-                if (onForget != null)
-                  PopupMenuButton<void>(
-                    tooltip: 'More',
-                    icon: const Icon(Icons.more_vert,
-                        size: 20, color: MouselyTheme.textMuted),
-                    color: MouselyTheme.surfaceHigh,
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        onTap: onForget,
-                        child: const Text('Forget this PC'),
-                      ),
-                    ],
-                  )
-                else
-                  const Padding(
-                    padding: EdgeInsets.only(right: 8),
-                    child: Icon(Icons.chevron_right,
-                        color: MouselyTheme.textMuted, size: 20),
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       );

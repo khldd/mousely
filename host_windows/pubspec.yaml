@@ -38,6 +38,8 @@ dependencies:
   ffi: ^2.2.0
   mousely_protocol:
     path: ../protocol
+  mousely_ui:
+    path: ../ui_kit
   crypto: ^3.0.7
   basic_utils: ^5.8.2
   qr: ^4.0.0
