@@ -1,14 +1,74 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'enums.dart';
 import 'messages.dart';
 
 /// Encodes and decodes frames on the WebSocket control channel.
 ///
-/// Frames are JSON text. At 120 Hz a [MouseMove] is roughly 30 bytes, so the
-/// readability of JSON costs us very little on a LAN and makes the protocol
-/// trivial to inspect with any WebSocket tool while debugging.
+/// Almost everything is JSON text: readable, easy to inspect, and rare enough
+/// that size does not matter. The exception is the one message sent on every
+/// display frame while a finger moves — motion — which goes as a fixed
+/// seven-byte binary frame with no parsing and no allocation on the hot path.
 abstract final class Codec {
+  /// Binary motion frame tags.
+  static const int motionMove = 1;
+  static const int motionScroll = 2;
+
+  /// Motion travels in 1/16ths of a unit, enough for sub-pixel precision.
+  static const double _motionScale = 16;
+  static const int motionFrameLength = 7;
+
+  /// Encodes a move or scroll as `[tag, dx:i16, dy:i16, dt:u16]`, little
+  /// endian, with dt in tenths of a millisecond (0 meaning unknown). Writes
+  /// into [into] when given so a sender can reuse one buffer for every frame.
+  static Uint8List encodeMotion(
+    int tag,
+    double dx,
+    double dy,
+    Duration? interval, {
+    Uint8List? into,
+  }) {
+    final bytes = into ?? Uint8List(motionFrameLength);
+    final view = ByteData.sublistView(bytes);
+    view
+      ..setUint8(0, tag)
+      ..setInt16(1, _fixed(dx), Endian.little)
+      ..setInt16(3, _fixed(dy), Endian.little)
+      ..setUint16(
+        5,
+        interval == null
+            ? 0
+            : (interval.inMicroseconds / 100).round().clamp(1, 0xFFFF),
+        Endian.little,
+      );
+    return bytes;
+  }
+
+  static int _fixed(double v) =>
+      v.isFinite ? (v * _motionScale).round().clamp(-32768, 32767) : 0;
+
+  /// Largest distance one binary frame can carry; senders split anything
+  /// bigger across several frames.
+  static const double maxMotionPerFrame = 32767 / _motionScale;
+
+  /// Decodes a binary frame from the phone.
+  static ClientMessage decodeClientBinary(List<int> raw) {
+    if (raw.length != motionFrameLength) {
+      throw ProtocolError('binary frame has the wrong length');
+    }
+    final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
+    final view = ByteData.sublistView(bytes);
+    final dx = view.getInt16(1, Endian.little) / _motionScale;
+    final dy = view.getInt16(3, Endian.little) / _motionScale;
+    final tenths = view.getUint16(5, Endian.little);
+    final interval = tenths == 0 ? null : Duration(microseconds: tenths * 100);
+    return switch (view.getUint8(0)) {
+      motionMove => MouseMove(dx, dy, interval: interval),
+      motionScroll => ScrollCommand(dx, dy, interval: interval),
+      _ => throw ProtocolError('unknown binary frame'),
+    };
+  }
   static String encodeClient(ClientMessage m) => jsonEncode(m.toJson());
 
   static String encodeHost(HostMessage m) => jsonEncode(m.toJson());

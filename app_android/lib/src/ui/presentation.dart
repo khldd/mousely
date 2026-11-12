@@ -271,7 +271,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
                 value: volume.clamp(0.0, 1.0),
                 onChanged: (v) {
                   setState(() => _volumeOverride = v);
-                  link.volume(proto.VolumeAction.set, level: v);
+                  link.setVolumeLevel(v);
 
                   // Hand control back to the PC shortly after the finger lifts,
                   // so the slider tracks reality again.

@@ -18,6 +18,7 @@ class PixelAccumulator {
   /// Returns the whole-pixel part of [value] plus anything carried over, and
   /// retains the new fraction.
   int step(double value) {
+    if (!value.isFinite) return 0;
     final target = value + _remainder;
     final whole = target.truncate();
     _remainder = target - whole;
@@ -27,31 +28,84 @@ class PixelAccumulator {
   void reset() => _remainder = 0;
 }
 
+/// The pointer's response to finger speed.
+///
+/// Speed is measured, not guessed: each motion frame says how long the finger
+/// took, so the same flick produces the same cursor travel whether the phone
+/// happened to batch it into two frames or five. Two shaping terms sit on top
+/// of the plain [sensitivity] multiplier:
+///
+/// * **precision** — very slow movement is damped slightly, so landing on a
+///   small target is easy;
+/// * **boost** — fast movement is amplified, up to `1 + 4 × acceleration`, so a
+///   flick crosses the screen without the finger leaving the glass.
+///
+/// Both ramps are smoothsteps, so the gain never jumps as speed changes.
+class PointerCurve {
+  PointerCurve({this.sensitivity = 1.7, this.acceleration = 0.35});
+
+  double sensitivity;
+  double acceleration;
+
+  /// Assumed when a frame carries no timing: one 120 Hz frame.
+  static const double fallbackIntervalMs = 1000 / 120;
+
+  /// Speeds in phone logical pixels per millisecond.
+  static const double _precisionUntil = 0.25;
+  static const double _boostFrom = 0.3;
+  static const double _boostFull = 3.0;
+
+  static double _smoothstep(double edge0, double edge1, double x) {
+    final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t);
+  }
+
+  /// Multiplier for a frame of [distance] covered in [intervalMs].
+  double gain(double distance, double? intervalMs) {
+    final ms = math.max(1.0, intervalMs ?? fallbackIntervalMs);
+    final speed = distance / ms;
+    final precision = 0.7 + 0.3 * _smoothstep(0, _precisionUntil, speed);
+    final boost =
+        1 + acceleration * 4 * _smoothstep(_boostFrom, _boostFull, speed);
+    return sensitivity * precision * boost;
+  }
+}
+
 /// Synthesises real mouse and keyboard input on Windows via `SendInput`.
 ///
 /// Everything the phone can do to the PC funnels through here. `SendInput`
 /// injects at the same level as a physical device, so applications — including
-/// PowerPoint in presentation mode and elevated-privilege windows the shell
-/// lets us touch — react exactly as they would to real hardware.
+/// PowerPoint in presentation mode — react exactly as they would to real
+/// hardware.
+///
+/// It runs for every motion frame, so it does no allocation per event: a
+/// single native buffer is reserved up front, and related events (a click's
+/// down and up, a shortcut's modifiers, a run of typed text) are submitted
+/// together in one `SendInput` call, which also stops anything else being
+/// injected in between.
 class InputEngine {
   InputEngine({
-    this.sensitivity = 1.7,
-    this.acceleration = 0.35,
+    double sensitivity = 1.7,
+    double acceleration = 0.35,
     this.scrollSpeed = 1.0,
     this.naturalScrolling = true,
-  });
+  }) : curve = PointerCurve(
+          sensitivity: sensitivity,
+          acceleration: acceleration,
+        );
 
-  /// Linear multiplier on raw finger movement.
-  double sensitivity;
+  final PointerCurve curve;
 
-  /// How much faster a quick swipe travels than a slow drag. 0 disables the
-  /// curve entirely and makes movement strictly proportional.
-  double acceleration;
+  double get sensitivity => curve.sensitivity;
+  set sensitivity(double value) => curve.sensitivity = value;
+
+  double get acceleration => curve.acceleration;
+  set acceleration(double value) => curve.acceleration = value;
 
   double scrollSpeed;
 
   /// When true, dragging two fingers down moves the content down, matching
-  /// phone scrolling rather than a traditional wheel.
+  /// phone scrolling rather than a traditional wheel. Applies to both axes.
   bool naturalScrolling;
 
   final _moveX = PixelAccumulator();
@@ -63,47 +117,136 @@ class InputEngine {
 
   Set<proto.MouseButton> get heldButtons => Set.unmodifiable(_heldButtons);
 
+  /// Modifier keys currently held for a gesture (the app switcher holds Alt
+  /// while three fingers stay down).
+  final Set<VIRTUAL_KEY> _heldKeys = {};
+
+  /// Microseconds spent inside `SendInput`, for the live stats readout.
+  int injectMicros = 0;
+  int injectCalls = 0;
+
+  // -------------------------------------------------------------------------
+  // The one native buffer
+  // -------------------------------------------------------------------------
+
+  static const _capacity = 128;
+  static final Pointer<INPUT> _buffer = calloc<INPUT>(_capacity);
+  static final Pointer<POINT> _point = calloc<POINT>();
+  static final _watch = Stopwatch()..start();
+  int _count = 0;
+
+  Pointer<INPUT> _next() {
+    if (_count == _capacity) _flush();
+    final slot = _buffer + _count++;
+    // Reused memory: clear whatever the previous event left behind.
+    slot.ref.Anonymous.ki
+      ..wVk = const VIRTUAL_KEY(0)
+      ..wScan = 0
+      ..dwFlags = const KEYBD_EVENT_FLAGS(0)
+      ..time = 0
+      ..dwExtraInfo = 0;
+    slot.ref.Anonymous.mi
+      ..dx = 0
+      ..dy = 0
+      ..mouseData = 0
+      ..dwFlags = const MOUSE_EVENT_FLAGS(0)
+      ..time = 0
+      ..dwExtraInfo = 0;
+    return slot;
+  }
+
+  void _flush() {
+    if (_count == 0) return;
+    final started = _watch.elapsedMicroseconds;
+    SendInput(_count, _buffer, sizeOf<INPUT>());
+    injectMicros += _watch.elapsedMicroseconds - started;
+    injectCalls++;
+    _count = 0;
+  }
+
+  void _mouse({
+    int dx = 0,
+    int dy = 0,
+    int mouseData = 0,
+    required MOUSE_EVENT_FLAGS flags,
+  }) {
+    final slot = _next();
+    slot.ref.type = INPUT_MOUSE;
+    slot.ref.Anonymous.mi
+      ..dx = dx
+      ..dy = dy
+      // mouseData is unsigned, but wheel deltas are signed; mask into two's
+      // complement so scrolling up and down both work.
+      ..mouseData = mouseData & 0xFFFFFFFF
+      ..dwFlags = flags;
+  }
+
+  /// Keys whose scan code needs the E0 prefix. Without the extended flag,
+  /// some applications read the arrow cluster as the numeric keypad.
+  static final Set<int> _extended = {
+    VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, //
+    VK_HOME, VK_END, VK_PRIOR, VK_NEXT,
+    VK_INSERT, VK_DELETE, VK_LWIN, VK_RWIN,
+    VK_RMENU, VK_RCONTROL, VK_DIVIDE, VK_APPS,
+    VK_VOLUME_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE,
+    VK_MEDIA_PLAY_PAUSE, VK_MEDIA_NEXT_TRACK,
+    VK_MEDIA_PREV_TRACK, VK_MEDIA_STOP,
+    VK_BROWSER_BACK, VK_BROWSER_FORWARD,
+  };
+
+  static final Map<int, int> _scanCodes = {};
+
+  void _key(VIRTUAL_KEY key, {required bool up}) {
+    final scan = _scanCodes.putIfAbsent(
+      key,
+      () => MapVirtualKey(key, MAPVK_VK_TO_VSC),
+    );
+    var flags = up ? KEYEVENTF_KEYUP : 0;
+    if (_extended.contains(key)) flags |= KEYEVENTF_EXTENDEDKEY;
+    final slot = _next();
+    slot.ref.type = INPUT_KEYBOARD;
+    slot.ref.Anonymous.ki
+      ..wVk = key
+      ..wScan = scan
+      ..dwFlags = KEYBD_EVENT_FLAGS(flags);
+  }
+
+  void _unicode(int codeUnit, {required bool up}) {
+    final slot = _next();
+    slot.ref.type = INPUT_KEYBOARD;
+    slot.ref.Anonymous.ki
+      ..wVk = const VIRTUAL_KEY(0)
+      ..wScan = codeUnit
+      ..dwFlags = up ? KEYEVENTF_UNICODE | KEYEVENTF_KEYUP : KEYEVENTF_UNICODE;
+  }
+
   // -------------------------------------------------------------------------
   // Pointer motion
   // -------------------------------------------------------------------------
 
-  /// Moves the cursor by a relative amount, applying sensitivity and the
-  /// acceleration curve.
-  void moveRelative(double dx, double dy) {
-    final speed = math.sqrt(dx * dx + dy * dy);
-    final gain = sensitivity * (1 + acceleration * math.min(speed, 40) / 10);
+  /// Moves the cursor by a relative amount covered in [interval], applying
+  /// sensitivity and the acceleration curve.
+  void moveRelative(double dx, double dy, {Duration? interval}) {
+    final distance = math.sqrt(dx * dx + dy * dy);
+    final gain = curve.gain(
+      distance,
+      interval == null ? null : interval.inMicroseconds / 1000,
+    );
 
     final stepX = _moveX.step(dx * gain);
     final stepY = _moveY.step(dy * gain);
 
     if (stepX == 0 && stepY == 0) return;
 
-    _sendMouse(dx: stepX, dy: stepY, flags: MOUSEEVENTF_MOVE);
-  }
-
-  /// Moves the cursor to a point expressed as a fraction of the whole virtual
-  /// desktop, so it addresses multi-monitor setups correctly.
-  void moveToNormalized(double nx, double ny) {
-    // The absolute flag maps the virtual desktop onto a fixed 0..65535 grid
-    // regardless of resolution or how the monitors are arranged.
-    final x = (nx.clamp(0.0, 1.0) * 65535).round();
-    final y = (ny.clamp(0.0, 1.0) * 65535).round();
-    _sendMouse(
-      dx: x,
-      dy: y,
-      flags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
-    );
-    // An absolute jump invalidates any partial relative movement still queued.
-    _moveX.reset();
-    _moveY.reset();
+    _mouse(dx: stepX, dy: stepY, flags: MOUSEEVENTF_MOVE);
+    _flush();
   }
 
   /// Current cursor position in physical screen pixels.
-  ({int x, int y}) get cursorPosition => using((arena) {
-        final pt = arena<POINT>();
-        GetCursorPos(pt);
-        return (x: pt.ref.x, y: pt.ref.y);
-      });
+  ({int x, int y}) get cursorPosition {
+    GetCursorPos(_point);
+    return (x: _point.ref.x, y: _point.ref.y);
+  }
 
   /// Bounds of the whole virtual desktop, in physical pixels.
   ({int left, int top, int width, int height}) get virtualScreen => (
@@ -123,24 +266,38 @@ class InputEngine {
     if (pressed && !_heldButtons.add(button)) return;
     if (!pressed && !_heldButtons.remove(button)) return;
 
-    _sendMouse(flags: _buttonFlag(button, pressed: pressed));
+    _mouse(flags: _buttonFlag(button, pressed: pressed));
+    _flush();
   }
 
+  /// A complete click, or a double or triple click. All presses go in one
+  /// `SendInput` call, so they land inside the system's double-click time no
+  /// matter how busy the PC is.
   void click(proto.MouseButton button, {int count = 1}) {
-    for (var i = 0; i < count; i++) {
-      _sendMouse(flags: _buttonFlag(button, pressed: true));
-      _sendMouse(flags: _buttonFlag(button, pressed: false));
+    // A click while the same button is held for a drag ends the drag first.
+    if (_heldButtons.remove(button)) {
+      _mouse(flags: _buttonFlag(button, pressed: false));
     }
-    _heldButtons.remove(button);
+    for (var i = 0; i < count.clamp(1, 3); i++) {
+      _mouse(flags: _buttonFlag(button, pressed: true));
+      _mouse(flags: _buttonFlag(button, pressed: false));
+    }
+    _flush();
   }
 
   /// Releases anything still held. Called when a phone disconnects so a lost
-  /// Wi-Fi signal mid-drag doesn't leave the mouse button stuck down.
+  /// Wi-Fi signal mid-drag doesn't leave the mouse button stuck down — or Alt
+  /// stuck down mid app-switch.
   void releaseAll() {
-    for (final button in _heldButtons.toList()) {
-      _sendMouse(flags: _buttonFlag(button, pressed: false));
+    for (final button in _heldButtons) {
+      _mouse(flags: _buttonFlag(button, pressed: false));
     }
     _heldButtons.clear();
+    for (final key in _heldKeys) {
+      _key(key, up: true);
+    }
+    _heldKeys.clear();
+    _flush();
   }
 
   MOUSE_EVENT_FLAGS _buttonFlag(proto.MouseButton b, {required bool pressed}) =>
@@ -160,34 +317,69 @@ class InputEngine {
   final _scrollX = PixelAccumulator();
   final _scrollY = PixelAccumulator();
 
+  /// Wheel units per phone logical pixel at scroll speed 1. A wheel notch is
+  /// 120 units, so roughly 20 px of finger travel per notch.
+  static const double _wheelPerPixel = 6;
+
   void scroll(double dx, double dy) {
+    // Natural scrolling follows the finger on both axes, so dragging right
+    // reveals what was on the left, exactly as on the phone itself.
     final direction = naturalScrolling ? 1 : -1;
 
-    final stepY = _scrollY.step(dy * scrollSpeed * direction * 6);
-    final stepX = _scrollX.step(dx * scrollSpeed * 6);
+    final stepY =
+        _scrollY.step(dy * scrollSpeed * direction * _wheelPerPixel);
+    // Windows' horizontal wheel runs the opposite way to its vertical one.
+    final stepX =
+        _scrollX.step(-dx * scrollSpeed * direction * _wheelPerPixel);
 
-    if (stepY != 0) {
-      _sendMouse(mouseData: stepY, flags: MOUSEEVENTF_WHEEL);
-    }
-    if (stepX != 0) {
-      _sendMouse(mouseData: stepX, flags: MOUSEEVENTF_HWHEEL);
-    }
+    if (stepY != 0) _mouse(mouseData: stepY, flags: MOUSEEVENTF_WHEEL);
+    if (stepX != 0) _mouse(mouseData: stepX, flags: MOUSEEVENTF_HWHEEL);
+    _flush();
+  }
+
+  /// Zooms by holding Ctrl around a wheel turn, which is what browsers,
+  /// Office, image viewers and most editors understand as zoom. Positive
+  /// [amount] zooms in.
+  final _zoom = PixelAccumulator();
+
+  void zoom(double amount) {
+    final step = _zoom.step(amount * 120);
+    if (step == 0) return;
+    _key(VK_CONTROL, up: false);
+    _mouse(mouseData: step, flags: MOUSEEVENTF_WHEEL);
+    _key(VK_CONTROL, up: true);
+    _flush();
   }
 
   // -------------------------------------------------------------------------
   // Keyboard
   // -------------------------------------------------------------------------
 
-  /// Presses and releases [key], optionally with modifiers held around it.
+  /// Presses and releases [key], optionally with modifiers held around it, as
+  /// one indivisible burst.
   void pressKey(VIRTUAL_KEY key, {List<VIRTUAL_KEY> modifiers = const []}) {
     for (final m in modifiers) {
-      _sendKey(m, up: false);
+      _key(m, up: false);
     }
-    _sendKey(key, up: false);
-    _sendKey(key, up: true);
+    _key(key, up: false);
+    _key(key, up: true);
     for (final m in modifiers.reversed) {
-      _sendKey(m, up: true);
+      _key(m, up: true);
     }
+    _flush();
+  }
+
+  /// Holds [key] down until [releaseKey] or [releaseAll].
+  void holdKey(VIRTUAL_KEY key) {
+    if (!_heldKeys.add(key)) return;
+    _key(key, up: false);
+    _flush();
+  }
+
+  void releaseKey(VIRTUAL_KEY key) {
+    if (!_heldKeys.remove(key)) return;
+    _key(key, up: true);
+    _flush();
   }
 
   /// Types [text] literally. Uses Unicode scan codes rather than virtual keys
@@ -195,9 +387,10 @@ class InputEngine {
   /// accented characters correctly.
   void typeText(String text) {
     for (final unit in text.codeUnits) {
-      _sendUnicode(unit, up: false);
-      _sendUnicode(unit, up: true);
+      _unicode(unit, up: false);
+      _unicode(unit, up: true);
     }
+    _flush();
   }
 
   // -------------------------------------------------------------------------
@@ -290,61 +483,5 @@ class InputEngine {
       case proto.SpecialKey.winTab:
         pressKey(VK_TAB, modifiers: [VK_LWIN]);
     }
-  }
-
-  // -------------------------------------------------------------------------
-  // SendInput plumbing
-  // -------------------------------------------------------------------------
-
-  void _sendMouse({
-    int dx = 0,
-    int dy = 0,
-    int mouseData = 0,
-    required MOUSE_EVENT_FLAGS flags,
-  }) {
-    using((arena) {
-      final input = arena<INPUT>();
-      input.ref.type = INPUT_MOUSE;
-      input.ref.Anonymous.mi
-        ..dx = dx
-        ..dy = dy
-        // mouseData is unsigned, but wheel deltas are signed; mask into two's
-        // complement so scrolling up and down both work.
-        ..mouseData = mouseData & 0xFFFFFFFF
-        ..dwFlags = flags
-        ..time = 0
-        ..dwExtraInfo = 0;
-      SendInput(1, input, sizeOf<INPUT>());
-    });
-  }
-
-  void _sendKey(VIRTUAL_KEY key, {required bool up}) {
-    using((arena) {
-      final input = arena<INPUT>();
-      input.ref.type = INPUT_KEYBOARD;
-      input.ref.Anonymous.ki
-        ..wVk = key
-        ..wScan = 0
-        ..dwFlags = up ? KEYEVENTF_KEYUP : const KEYBD_EVENT_FLAGS(0)
-        ..time = 0
-        ..dwExtraInfo = 0;
-      SendInput(1, input, sizeOf<INPUT>());
-    });
-  }
-
-  void _sendUnicode(int codeUnit, {required bool up}) {
-    using((arena) {
-      final input = arena<INPUT>();
-      input.ref.type = INPUT_KEYBOARD;
-      input.ref.Anonymous.ki
-        ..wVk = const VIRTUAL_KEY(0)
-        ..wScan = codeUnit
-        ..dwFlags = up
-            ? KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
-            : KEYEVENTF_UNICODE
-        ..time = 0
-        ..dwExtraInfo = 0;
-      SendInput(1, input, sizeOf<INPUT>());
-    });
   }
 }

@@ -235,6 +235,21 @@ void main() {
     await until(() => input.heldButtons.isEmpty);
   });
 
+  test('motion goes out as one timed binary frame per batch', () async {
+    final window = server.openPairing();
+    await link.pairWithInvite(inviteFor(window));
+    await until(() => link.connected);
+    await until(() => server.clients.isNotEmpty);
+
+    final before = link.framesSent;
+    // Three touch samples in one engine batch, 4 ms apart.
+    link.move(1, 0, at: const Duration(milliseconds: 100));
+    link.move(1, 0, at: const Duration(milliseconds: 104));
+    link.move(1, 0, at: const Duration(milliseconds: 108));
+    await Future<void>.delayed(Duration.zero);
+    expect(link.framesSent - before, 1, reason: 'coalesced into one frame');
+  });
+
   test('motion is ignored while not connected', () async {
     link.move(10, 10);
     link.click(proto.MouseButton.left);

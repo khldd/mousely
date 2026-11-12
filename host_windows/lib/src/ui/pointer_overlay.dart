@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
@@ -40,40 +41,41 @@ class _PointerOverlayState extends State<PointerOverlay>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onFrame)..start();
 
-  Offset _cursor = Offset.zero;
+  /// Drives the painter directly. Moving the pointer repaints one layer; it
+  /// never rebuilds a widget.
+  final ValueNotifier<Offset> _cursor = ValueNotifier(Offset.zero);
   late final ({int left, int top, int width, int height}) _screen =
       widget.engine.virtualScreen;
 
   @override
   void dispose() {
     _ticker.dispose();
+    _cursor.dispose();
     super.dispose();
   }
 
   void _onFrame(Duration _) {
     final position = widget.engine.cursorPosition;
-    final next = Offset(
-      (position.x - _screen.left).toDouble(),
-      (position.y - _screen.top).toDouble(),
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    // Physical screen pixels divided by the display scale gives the logical
+    // coordinates Flutter paints in.
+    _cursor.value = Offset(
+      (position.x - _screen.left) / ratio,
+      (position.y - _screen.top) / ratio,
     );
-    if (next != _cursor) setState(() => _cursor = next);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ratio = MediaQuery.devicePixelRatioOf(context);
-
-    return CustomPaint(
-      // Physical screen pixels divided by the display scale gives the logical
-      // coordinates Flutter paints in.
-      painter: _PointerPainter(
-        cursor: _cursor / ratio,
-        style: widget.style,
-        radius: _radiusFor(widget.style),
-      ),
-      size: Size.infinite,
-    );
-  }
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          painter: _PointerPainter(
+            cursor: _cursor,
+            style: widget.style,
+            radius: _radiusFor(widget.style),
+          ),
+          size: Size.infinite,
+        ),
+      );
 
   double _radiusFor(proto.PointerStyle style) {
     final t = widget.size.clamp(0.0, 1.0);
@@ -86,13 +88,13 @@ class _PointerOverlayState extends State<PointerOverlay>
 }
 
 class _PointerPainter extends CustomPainter {
-  const _PointerPainter({
+  _PointerPainter({
     required this.cursor,
     required this.style,
     required this.radius,
-  });
+  }) : super(repaint: cursor);
 
-  final Offset cursor;
+  final ValueListenable<Offset> cursor;
   final proto.PointerStyle style;
   final double radius;
 
@@ -106,45 +108,53 @@ class _PointerPainter extends CustomPainter {
   static const _laserCore = Color(0xFFFFE3E6);
   static const _laserHalo = Color(0xFF7A1622);
 
+  // Created once, not per frame.
+  static final _haloFill = Paint()..color = _laserHalo;
+  static final _laserFill = Paint()..color = _laser;
+  static final _coreFill = Paint()..color = _laserCore;
+  static final _dimFill = Paint()..color = _dim;
+  static final _holeFill = Paint()
+    ..color = _clear
+    ..blendMode = BlendMode.src;
+  static final _ringStroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 5
+    ..color = _laser;
+  static final _ringHaloStroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..color = _laserHalo;
+  static final _edgeStroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..color = _laser;
+
   @override
   void paint(Canvas canvas, Size size) {
+    final at = cursor.value;
     switch (style) {
       case proto.PointerStyle.dot:
-        _paintDot(canvas);
+        _paintDot(canvas, at);
       case proto.PointerStyle.ring:
-        _paintRing(canvas);
+        _paintRing(canvas, at);
       case proto.PointerStyle.spotlight:
-        _paintSpotlight(canvas, size);
+        _paintSpotlight(canvas, size, at);
     }
   }
 
   /// A laser dot: a solid dark-red halo, a saturated body, and a hot core.
   /// Three flat bands stand in for the glow a gradient would have given us.
-  void _paintDot(Canvas canvas) {
-    canvas.drawCircle(cursor, radius * 1.7, Paint()..color = _laserHalo);
-    canvas.drawCircle(cursor, radius, Paint()..color = _laser);
-    canvas.drawCircle(cursor, radius * 0.42, Paint()..color = _laserCore);
+  void _paintDot(Canvas canvas, Offset at) {
+    canvas.drawCircle(at, radius * 1.7, _haloFill);
+    canvas.drawCircle(at, radius, _laserFill);
+    canvas.drawCircle(at, radius * 0.42, _coreFill);
   }
 
   /// A hollow ring for circling a region without covering it. The middle is
   /// painted in the key colour, so the content underneath stays visible.
-  void _paintRing(Canvas canvas) {
-    canvas.drawCircle(
-      cursor,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..color = _laser,
-    );
-    canvas.drawCircle(
-      cursor,
-      radius + 4,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = _laserHalo,
-    );
+  void _paintRing(Canvas canvas, Offset at) {
+    canvas.drawCircle(at, radius, _ringStroke);
+    canvas.drawCircle(at, radius + 4, _ringHaloStroke);
   }
 
   /// Dims the whole desktop except a circle around the cursor.
@@ -153,23 +163,10 @@ class _PointerPainter extends CustomPainter {
   /// hole is punched in the exact key colour, which the compositor drops
   /// entirely. `BlendMode.src` replaces rather than blends, so the hole really
   /// is the key colour rather than something near it.
-  void _paintSpotlight(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = _dim);
-    canvas.drawCircle(
-      cursor,
-      radius,
-      Paint()
-        ..color = _clear
-        ..blendMode = BlendMode.src,
-    );
-    canvas.drawCircle(
-      cursor,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = _laser,
-    );
+  void _paintSpotlight(Canvas canvas, Size size, Offset at) {
+    canvas.drawRect(Offset.zero & size, _dimFill);
+    canvas.drawCircle(at, radius, _holeFill);
+    canvas.drawCircle(at, radius, _edgeStroke);
   }
 
   @override

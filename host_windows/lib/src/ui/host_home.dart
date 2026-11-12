@@ -340,6 +340,17 @@ class _HostHomeState extends State<HostHome> {
                 ),
               ],
             ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<LiveStats>(
+            valueListenable: server.stats,
+            builder: (context, stats, _) => Text(
+              stats.framesPerSecond == 0
+                  ? 'Idle'
+                  : '${stats.motionPerSecond} motion updates/s · input '
+                      'injected in ${stats.injectMicrosAverage.toStringAsFixed(0)} µs',
+              style: text.bodySmall,
+            ),
+          ),
         ],
       ),
     );

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:mousely_protocol/mousely_protocol.dart';
 import 'package:test/test.dart';
 
@@ -13,6 +15,8 @@ void main() {
       const PairRequest(
           secret: 's3cret', deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
       const MouseMove(12.5, -3.25),
+      const MouseMove(1, 2, interval: Duration(microseconds: 8300)),
+      const ScrollCommand(0, 4, interval: Duration(milliseconds: 16)),
       const MouseButtonEvent(MouseButton.left, pressed: true),
       const MouseButtonEvent(MouseButton.right, pressed: false),
       const MouseClick(MouseButton.middle),
@@ -108,6 +112,52 @@ void main() {
     test('an oversized frame is refused before parsing', () {
       final big = '{"t":"txt","s":"${'a' * Codec.maxFrameLength}"}';
       expect(() => Codec.decodeClient(big), throwsA(isA<ProtocolError>()));
+    });
+  });
+
+  group('binary motion frames', () {
+    test('are seven bytes and round-trip with sub-pixel precision', () {
+      final bytes = Codec.encodeMotion(
+        Codec.motionMove,
+        12.3125,
+        -3.0625,
+        const Duration(microseconds: 8300),
+      );
+      expect(bytes, hasLength(7));
+      final m = Codec.decodeClientBinary(bytes) as MouseMove;
+      expect(m.dx, 12.3125);
+      expect(m.dy, -3.0625);
+      expect(m.interval, const Duration(microseconds: 8300));
+    });
+
+    test('carry scroll too', () {
+      final m = Codec.decodeClientBinary(
+        Codec.encodeMotion(Codec.motionScroll, 0, -40, null),
+      );
+      expect(m, isA<ScrollCommand>());
+      expect((m as ScrollCommand).dy, -40);
+      expect(m.interval, isNull);
+    });
+
+    test('clamp instead of wrapping around', () {
+      final m = Codec.decodeClientBinary(
+        Codec.encodeMotion(Codec.motionMove, 1e9, double.nan, null),
+      ) as MouseMove;
+      expect(m.dx, closeTo(Codec.maxMotionPerFrame, 0.01));
+      expect(m.dy, 0);
+    });
+
+    test('reuse a caller-supplied buffer', () {
+      final buffer = Uint8List(Codec.motionFrameLength);
+      final a = Codec.encodeMotion(Codec.motionMove, 1, 1, null, into: buffer);
+      expect(identical(a, buffer), isTrue);
+    });
+
+    test('reject the wrong length or tag', () {
+      expect(() => Codec.decodeClientBinary([1, 2, 3]),
+          throwsA(isA<ProtocolError>()));
+      expect(() => Codec.decodeClientBinary([9, 0, 0, 0, 0, 0, 0]),
+          throwsA(isA<ProtocolError>()));
     });
   });
 

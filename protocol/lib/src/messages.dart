@@ -119,20 +119,35 @@ class PairRequest extends ClientMessage {
 
 /// Relative cursor motion in device-independent units. The host applies its
 /// own sensitivity and acceleration, so the phone sends raw deltas.
+///
+/// [interval] is how long the finger took to cover this distance. With it the
+/// host accelerates by real finger *speed*; without it, a frame that happened
+/// to batch two touch samples would look twice as fast as one that did not.
 class MouseMove extends ClientMessage {
-  const MouseMove(this.dx, this.dy);
+  const MouseMove(this.dx, this.dy, {this.interval});
 
   final double dx;
   final double dy;
+  final Duration? interval;
 
   @override
-  Map<String, dynamic> toJson() => {'t': 'mv', 'x': dx, 'y': dy};
+  Map<String, dynamic> toJson() => {
+        't': 'mv',
+        'x': dx,
+        'y': dy,
+        if (interval != null) 'dt': interval!.inMicroseconds / 1000,
+      };
 
   factory MouseMove.fromJson(Map<String, dynamic> j) => MouseMove(
         (j['x'] as num?)?.toDouble() ?? 0,
         (j['y'] as num?)?.toDouble() ?? 0,
+        interval: _interval(j['dt']),
       );
 }
+
+Duration? _interval(Object? ms) => ms is num && ms.isFinite && ms >= 0
+    ? Duration(microseconds: (ms * 1000).round())
+    : null;
 
 /// A button held down or released — the basis of drag.
 class MouseButtonEvent extends ClientMessage {
@@ -173,17 +188,24 @@ class MouseClick extends ClientMessage {
 
 /// Two-finger scrolling. Positive [dy] scrolls content downward.
 class ScrollCommand extends ClientMessage {
-  const ScrollCommand(this.dx, this.dy);
+  const ScrollCommand(this.dx, this.dy, {this.interval});
 
   final double dx;
   final double dy;
+  final Duration? interval;
 
   @override
-  Map<String, dynamic> toJson() => {'t': 'scr', 'x': dx, 'y': dy};
+  Map<String, dynamic> toJson() => {
+        't': 'scr',
+        'x': dx,
+        'y': dy,
+        if (interval != null) 'dt': interval!.inMicroseconds / 1000,
+      };
 
   factory ScrollCommand.fromJson(Map<String, dynamic> j) => ScrollCommand(
         (j['x'] as num?)?.toDouble() ?? 0,
         (j['y'] as num?)?.toDouble() ?? 0,
+        interval: _interval(j['dt']),
       );
 }
 

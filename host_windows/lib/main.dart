@@ -32,7 +32,11 @@ Future<void> main() async {
     naturalScrolling: settings.naturalScrolling,
   );
 
-  final notifications = NotificationController();
+  final notifications = NotificationController(
+    stateFile: File(
+      '${store.directory.path}${Platform.pathSeparator}quiet-mode.json',
+    ),
+  );
   final shell = NativeShell();
   final log = AuditLog.inDirectory(store.directory);
 

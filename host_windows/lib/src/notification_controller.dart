@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
@@ -15,6 +17,14 @@ import 'package:win32/win32.dart';
 /// [restore], which the host calls on shutdown. Turning notifications off from
 /// your phone and then closing the host will never leave them off for good.
 class NotificationController {
+  /// [stateFile] remembers the user's original settings while they are
+  /// overridden, so that even if the host is killed or crashes, the next
+  /// launch puts them back. Without one (tests) only a clean exit restores.
+  NotificationController({this.stateFile}) {
+    _recoverAfterCrash();
+  }
+
+  final File? stateFile;
   /// `Settings > System > Notifications > Notifications from apps and other
   /// senders`.
   static const _pushPath =
@@ -46,9 +56,50 @@ class NotificationController {
 
     if (a || b) {
       _silenced = value;
+      _persist();
       return true;
     }
     return false;
+  }
+
+  void _persist() {
+    final file = stateFile;
+    if (file == null) return;
+    try {
+      if (_silenced) {
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(jsonEncode({
+          'push': _originalPush,
+          'settings': _originalSettings,
+        }));
+      } else if (file.existsSync()) {
+        file.deleteSync();
+      }
+    } on Object {
+      // Losing the marker only costs crash recovery, never the feature.
+    }
+  }
+
+  /// A marker left behind means the last run ended with notifications still
+  /// silenced; put back what the user had before that run.
+  void _recoverAfterCrash() {
+    final file = stateFile;
+    if (file == null) return;
+    try {
+      if (!file.existsSync()) return;
+      final saved = jsonDecode(file.readAsStringSync());
+      if (saved is Map) {
+        final push = saved['push'];
+        final settings = saved['settings'];
+        if (push is int) _writeDword(_pushPath, _pushValue, push);
+        if (settings is int) {
+          _writeDword(_settingsPath, _settingsValue, settings);
+        }
+      }
+      file.deleteSync();
+    } on Object {
+      // A damaged marker is simply discarded.
+    }
   }
 
   /// Puts the notification switches back exactly as they were found.
@@ -60,6 +111,7 @@ class NotificationController {
       _writeDword(_settingsPath, _settingsValue, _originalSettings!);
     }
     _silenced = false;
+    _persist();
   }
 
   static int? _readDword(String path, String name) => using((arena) {

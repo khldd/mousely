@@ -134,4 +134,53 @@ void main() {
     engine.click(proto.MouseButton.left);
     expect(engine.heldButtons, isEmpty);
   });
+
+  group('PointerCurve', () {
+    final curve = PointerCurve(sensitivity: 1, acceleration: 0.5);
+
+    /// Total cursor travel for a finger moving [distance] in [totalMs],
+    /// delivered as [frames] equal frames.
+    double travel(double distance, double totalMs, int frames) {
+      var sum = 0.0;
+      for (var i = 0; i < frames; i++) {
+        final d = distance / frames;
+        sum += d * curve.gain(d, totalMs / frames);
+      }
+      return sum;
+    }
+
+    test('the same flick travels the same way however it is framed', () {
+      // 120 px in 60 ms: a brisk swipe, delivered at 60, 120 and 240 Hz.
+      final a = travel(120, 60, 4);
+      final b = travel(120, 60, 8);
+      final c = travel(120, 60, 16);
+      expect(b, closeTo(a, a * 0.01));
+      expect(c, closeTo(a, a * 0.01));
+    });
+
+    test('gain never drops as the finger speeds up', () {
+      var previous = 0.0;
+      for (var speed = 0.0; speed <= 6; speed += 0.05) {
+        final g = curve.gain(speed * 10, 10);
+        expect(g, greaterThanOrEqualTo(previous - 1e-9));
+        previous = g;
+      }
+    });
+
+    test('slow movement is damped for precision, fast movement boosted', () {
+      expect(curve.gain(0.1, 10), lessThan(curve.sensitivity));
+      expect(curve.gain(60, 10), closeTo(curve.sensitivity * 3, 0.01));
+    });
+
+    test('no acceleration means a flat response above crawling speed', () {
+      final flat = PointerCurve(sensitivity: 2, acceleration: 0);
+      expect(flat.gain(10, 10), 2);
+      expect(flat.gain(60, 10), 2);
+    });
+
+    test('a frame without timing assumes one 120 Hz frame', () {
+      expect(curve.gain(5, null),
+          curve.gain(5, PointerCurve.fallbackIntervalMs));
+    });
+  });
 }

@@ -715,11 +715,39 @@ class MouselyLink extends ChangeNotifier {
   /// Motion is summed across a batch and sent once, in a microtask that runs
   /// right after the batch: one frame per frame of input, with no timer adding
   /// latency on top.
+  ///
+  /// Each frame also says how long the finger took to cover that distance,
+  /// measured from the touch events' own timestamps, so the PC accelerates by
+  /// real finger speed rather than by how the phone happened to batch things.
   double _pendingDx = 0;
   double _pendingDy = 0;
   double _pendingScrollX = 0;
   double _pendingScrollY = 0;
   bool _flushScheduled = false;
+
+  final _clock = Stopwatch()..start();
+
+  /// Timestamp of the newest motion already sent, and of the newest pending.
+  Duration? _motionSentAt;
+  Duration? _motionLatestAt;
+  Duration? _motionStartAt;
+
+  /// After a pause this long, the next movement is timed as one fresh frame
+  /// rather than as slow motion spread over the whole pause.
+  static const _motionGap = Duration(milliseconds: 60);
+  static const _oneFrame = Duration(microseconds: 8333);
+
+  void _noteMotion(Duration? at) {
+    final now = at ?? _clock.elapsed;
+    if (_motionStartAt == null) {
+      final previous = _motionSentAt;
+      _motionStartAt =
+          previous != null && now - previous <= _motionGap && now > previous
+              ? previous
+              : now - _oneFrame;
+    }
+    _motionLatestAt = now;
+  }
 
   void _scheduleFlush() {
     if (_flushScheduled) return;
@@ -730,15 +758,37 @@ class MouselyLink extends ChangeNotifier {
   /// Sends any accumulated motion now.
   void flushMotion() {
     _flushScheduled = false;
+    final start = _motionStartAt;
+    final end = _motionLatestAt;
+    Duration? interval;
+    if (start != null && end != null) {
+      interval = end - start;
+      if (interval < const Duration(milliseconds: 1)) {
+        interval = const Duration(milliseconds: 1);
+      }
+      _motionSentAt = end;
+    }
+    _motionStartAt = null;
+
     if (_pendingDx != 0 || _pendingDy != 0) {
-      _send(proto.MouseMove(_pendingDx, _pendingDy));
+      _sendMotion(proto.Codec.motionMove, _pendingDx, _pendingDy, interval);
       _pendingDx = 0;
       _pendingDy = 0;
     }
     if (_pendingScrollX != 0 || _pendingScrollY != 0) {
-      _send(proto.ScrollCommand(_pendingScrollX, _pendingScrollY));
+      _sendMotion(
+          proto.Codec.motionScroll, _pendingScrollX, _pendingScrollY, interval);
       _pendingScrollX = 0;
       _pendingScrollY = 0;
+    }
+  }
+
+  /// Seven bytes per frame; anything larger than one frame can carry is split.
+  void _sendMotion(int tag, double dx, double dy, Duration? interval) {
+    const limit = proto.Codec.maxMotionPerFrame;
+    final parts = max(1, (max(dx.abs(), dy.abs()) / limit).ceil());
+    for (var i = 0; i < parts; i++) {
+      _sendRaw(proto.Codec.encodeMotion(tag, dx / parts, dy / parts, interval));
     }
   }
 
@@ -747,17 +797,23 @@ class MouselyLink extends ChangeNotifier {
     _pendingDy = 0;
     _pendingScrollX = 0;
     _pendingScrollY = 0;
+    _motionStartAt = null;
+    _motionLatestAt = null;
+    _motionSentAt = null;
   }
 
-  void move(double dx, double dy) {
-    if (!connected) return;
+  /// Relative pointer motion. [at] is the touch event's timestamp.
+  void move(double dx, double dy, {Duration? at}) {
+    if (!connected || !dx.isFinite || !dy.isFinite) return;
+    _noteMotion(at);
     _pendingDx += dx;
     _pendingDy += dy;
     _scheduleFlush();
   }
 
-  void scroll(double dx, double dy) {
-    if (!connected) return;
+  void scroll(double dx, double dy, {Duration? at}) {
+    if (!connected || !dx.isFinite || !dy.isFinite) return;
+    _noteMotion(at);
     _pendingScrollX += dx;
     _pendingScrollY += dy;
     _scheduleFlush();
@@ -782,6 +838,33 @@ class MouselyLink extends ChangeNotifier {
 
   void volume(proto.VolumeAction action, {double? level}) =>
       _sendDiscrete(proto.VolumeCommand(action, level: level));
+
+  /// Volume slider drags produce a value per frame; the PC only needs a few a
+  /// second, and the last value always gets through.
+  Timer? _volumeTimer;
+  double? _pendingVolume;
+  double? _sentVolume;
+
+  void setVolumeLevel(double level) {
+    _pendingVolume = level.clamp(0.0, 1.0);
+    if (_volumeTimer != null) return;
+    _sendVolume();
+    _volumeTimer = Timer.periodic(const Duration(milliseconds: 60), (timer) {
+      if (_pendingVolume == _sentVolume) {
+        timer.cancel();
+        _volumeTimer = null;
+        return;
+      }
+      _sendVolume();
+    });
+  }
+
+  void _sendVolume() {
+    final level = _pendingVolume;
+    if (level == null) return;
+    _sentVolume = level;
+    volume(proto.VolumeAction.set, level: level);
+  }
 
   void media(proto.MediaAction action) =>
       _sendDiscrete(proto.MediaCommand(action));
@@ -808,15 +891,22 @@ class MouselyLink extends ChangeNotifier {
 
   void key(proto.SpecialKey key) => _sendDiscrete(proto.KeyPress(key));
 
-  void _send(proto.ClientMessage message) {
+  void _send(proto.ClientMessage message) =>
+      _sendRaw(proto.Codec.encodeClient(message));
+
+  void _sendRaw(Object frame) {
     final socket = _socket;
     if (socket == null) return;
     try {
-      socket.add(proto.Codec.encodeClient(message));
+      socket.add(frame);
+      framesSent++;
     } on Object {
       _onDropped(_generation);
     }
   }
+
+  /// Frames sent since the link was created, for diagnostics.
+  int framesSent = 0;
 
   void _setState(LinkState state, String? message) {
     _state = state;
@@ -826,6 +916,7 @@ class MouselyLink extends ChangeNotifier {
 
   @override
   void dispose() {
+    _volumeTimer?.cancel();
     unawaited(_teardown());
     latencyMs.dispose();
     pairStage.dispose();

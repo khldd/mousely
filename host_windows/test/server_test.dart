@@ -427,6 +427,21 @@ void main() {
       expect(await frames.next, isA<proto.Pong>());
     });
 
+    test('binary motion frames are understood', () async {
+      final (socket, frames, _) = await control(await pairByQr());
+      socket.add(proto.Codec.encodeMotion(
+        proto.Codec.motionMove,
+        0,
+        0,
+        const Duration(milliseconds: 8),
+      ));
+      socket.add([9, 9, 9]);
+      // The short frame is rejected; the valid one was not.
+      expect(await frames.next, isA<proto.HostError>());
+      socket.add(proto.Codec.encodeClient(const proto.Ping(2)));
+      expect(await frames.next, isA<proto.Pong>());
+    });
+
     test('oversized text is refused', () async {
       final (socket, frames, _) = await control(await pairByQr());
       socket.add(proto.Codec.encodeClient(proto.TypeText('a' * 2001)));

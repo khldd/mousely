@@ -53,6 +53,8 @@ class ConnectedClient {
   bool? lastKeyboardHint;
 
   int _badFrames = 0;
+  int _frames = 0;
+  int _motionFrames = 0;
 
   // A token bucket: a finger produces at most a few hundred frames a second,
   // so anything far beyond that is not a person using a trackpad.
@@ -146,6 +148,24 @@ class PairingWindow {
   }
 }
 
+/// Once-a-second numbers for the host panel, so "is it smooth?" has an answer.
+class LiveStats {
+  const LiveStats({
+    this.framesPerSecond = 0,
+    this.motionPerSecond = 0,
+    this.injectMicrosAverage = 0,
+  });
+
+  /// Everything received from the phone in the last second.
+  final int framesPerSecond;
+
+  /// Of those, cursor and scroll motion.
+  final int motionPerSecond;
+
+  /// Average time spent inside SendInput per call.
+  final double injectMicrosAverage;
+}
+
 class _Listener {
   _Listener(this.address, this.http);
   final String address;
@@ -205,6 +225,10 @@ class MouselyServer extends ChangeNotifier {
 
   final Map<String, _Listener> _listeners = {};
   Timer? _networkTimer;
+  Timer? _statsTimer;
+
+  /// Updated once a second while a phone is connected.
+  final ValueNotifier<LiveStats> stats = ValueNotifier(const LiveStats());
   Timer? _beaconTimer;
   Timer? _pairingTimer;
 
@@ -303,8 +327,36 @@ class MouselyServer extends ChangeNotifier {
     }
     _beaconTimer = Timer.periodic(proto.discoveryInterval, (_) => _broadcast());
     _broadcast();
+    _statsTimer = Timer.periodic(const Duration(seconds: 1), (_) => _sample());
 
     _notify();
+  }
+
+  void _sample() {
+    var frames = 0;
+    var motion = 0;
+    for (final client in _clients) {
+      frames += client._frames;
+      motion += client._motionFrames;
+      client
+        .._frames = 0
+        .._motionFrames = 0;
+    }
+    final calls = input.injectCalls;
+    final micros = input.injectMicros;
+    input
+      ..injectCalls = 0
+      ..injectMicros = 0;
+    final next = LiveStats(
+      framesPerSecond: frames,
+      motionPerSecond: motion,
+      injectMicrosAverage: calls == 0 ? 0 : micros / calls,
+    );
+    final last = stats.value;
+    if (next.framesPerSecond != last.framesPerSecond ||
+        next.injectMicrosAverage != last.injectMicrosAverage) {
+      stats.value = next;
+    }
   }
 
   Future<void> stop() async {
@@ -313,6 +365,8 @@ class MouselyServer extends ChangeNotifier {
     _networkTimer = null;
     _beaconTimer?.cancel();
     _beaconTimer = null;
+    _statsTimer?.cancel();
+    _statsTimer = null;
 
     _closePairing(silent: true);
 
@@ -333,6 +387,7 @@ class MouselyServer extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     unawaited(stop());
+    stats.dispose();
     _focus?.dispose();
     _focus = null;
     super.dispose();
@@ -995,10 +1050,15 @@ class MouselyServer extends ChangeNotifier {
       return;
     }
 
+    client._frames++;
     final proto.ClientMessage message;
     try {
-      if (data is! String) throw proto.ProtocolError('expected a text frame');
-      message = proto.Codec.decodeClient(data);
+      message = switch (data) {
+        String() => proto.Codec.decodeClient(data),
+        // Motion arrives as compact binary frames.
+        List<int>() => proto.Codec.decodeClientBinary(data),
+        _ => throw proto.ProtocolError('unexpected frame type'),
+      };
     } on proto.ProtocolError catch (e) {
       if (++client._badFrames > _maxBadFrames) {
         log.warn('disconnected malformed', client.deviceName);
@@ -1026,8 +1086,11 @@ class MouselyServer extends ChangeNotifier {
         break;
       case proto.MouseMove():
         if (!may(Permission.pointer)) return;
+        client._motionFrames++;
         final dx = _delta(message.dx), dy = _delta(message.dy);
-        if (dx != null && dy != null) input.moveRelative(dx, dy);
+        if (dx != null && dy != null) {
+          input.moveRelative(dx, dy, interval: message.interval);
+        }
       case proto.MouseButtonEvent():
         if (!may(Permission.pointer)) return;
         input.setButton(message.button, pressed: message.pressed);
@@ -1043,6 +1106,7 @@ class MouselyServer extends ChangeNotifier {
         }
       case proto.ScrollCommand():
         if (!may(Permission.pointer)) return;
+        client._motionFrames++;
         final dx = _delta(message.dx), dy = _delta(message.dy);
         if (dx != null && dy != null) input.scroll(dx, dy);
       case proto.SlideCommand():
