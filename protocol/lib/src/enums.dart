@@ -139,7 +139,13 @@ enum PairFailure {
   wrongPin('pin'),
   expired('expired'),
   tooManyAttempts('throttled'),
-  rejected('rejected');
+  rejected('rejected'),
+
+  /// The pairing window on the PC is not open.
+  closed('closed'),
+
+  /// Someone clicked "Deny" on the PC.
+  denied('denied');
 
   const PairFailure(this.wire);
   final String wire;

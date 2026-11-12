@@ -39,10 +39,16 @@ dependencies:
   device_info_plus: ^13.2.0
   mousely_protocol:
     path: ../protocol
+  flutter_secure_storage: ^11.2.0
+  mobile_scanner: ^7.5.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # The real host, so tests can drive the phone's link against it end to end.
+  mousely_host:
+    path: ../host_windows
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

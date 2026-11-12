@@ -85,6 +85,7 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.link.addListener(_onLinkChanged);
+    widget.discovery.onBeacon = widget.link.onBeacon;
     _begin();
   }
 
@@ -100,7 +101,7 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
 
     // Returning users land straight on the trackpad rather than a picker.
     final last = widget.storage.lastHost;
-    if (last != null) await widget.link.connectToSaved(last);
+    if (last != null) await widget.link.connectTo(last);
   }
 
   @override
@@ -108,6 +109,8 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
     switch (state) {
       case AppLifecycleState.resumed:
         widget.discovery.start();
+        // The network may have changed while the screen was off.
+        widget.link.onResume();
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:
@@ -119,8 +122,16 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Only the choice of screen depends on the link here; rebuilding the
+  /// whole app for every state push would be wasted work.
+  bool? _lastShowControls;
+
   void _onLinkChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final show = _showControls;
+    if (show == _lastShowControls) return;
+    _lastShowControls = show;
+    setState(() {});
   }
 
   @override
@@ -144,7 +155,12 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
   bool get _showControls =>
       widget.link.currentHost != null &&
       switch (widget.link.state) {
-        LinkState.connected || LinkState.connecting || LinkState.failed => true,
-        LinkState.idle || LinkState.awaitingPin => false,
+        LinkState.connected ||
+        LinkState.connecting ||
+        LinkState.reconnecting =>
+          true,
+        // A failure needs a decision (pair again, retry), which the connect
+        // screen offers.
+        LinkState.idle || LinkState.failed => false,
       };
 }

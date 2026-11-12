@@ -39,6 +39,8 @@ dependencies:
   mousely_protocol:
     path: ../protocol
   crypto: ^3.0.7
+  basic_utils: ^5.8.2
+  qr: ^4.0.0
 
 dev_dependencies:
   flutter_test:

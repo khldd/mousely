@@ -2,7 +2,7 @@ import 'enums.dart';
 
 /// Bumped whenever the wire format changes incompatibly. The host refuses
 /// connections from a client with a different major version.
-const int protocolVersion = 1;
+const int protocolVersion = 2;
 
 /// Every frame is a JSON object with a `t` discriminator plus its own fields.
 /// Field names are deliberately terse: pointer motion is sent at up to 120 Hz
@@ -41,19 +41,23 @@ sealed class ClientMessage {
   }
 }
 
-/// First frame on every connection. A [token] from a previous pairing skips
-/// the PIN step; omitting it makes the host reply with [PairRequired].
+/// First frame on the control channel. The connection is already
+/// authenticated by then — the bearer token travels in the upgrade request —
+/// so this only tells the host who is speaking and which protocol.
 class Hello extends ClientMessage {
   const Hello({
     required this.deviceName,
     required this.platform,
-    this.token,
+    required this.deviceId,
     this.version = protocolVersion,
   });
 
   final String deviceName;
   final String platform;
-  final String? token;
+
+  /// Stable per-install id of the phone, so pairing the same phone twice
+  /// replaces its entry on the PC rather than adding a second one.
+  final String deviceId;
   final int version;
 
   @override
@@ -61,42 +65,55 @@ class Hello extends ClientMessage {
         't': 'hello',
         'name': deviceName,
         'plat': platform,
+        'did': deviceId,
         'v': version,
-        if (token != null) 'tok': token,
       };
 
   factory Hello.fromJson(Map<String, dynamic> j) => Hello(
         deviceName: j['name'] as String? ?? 'Unknown device',
         platform: j['plat'] as String? ?? 'unknown',
-        token: j['tok'] as String?,
+        deviceId: j['did'] as String? ?? '',
         version: (j['v'] as num?)?.toInt() ?? 0,
       );
 }
 
-/// Answers the host's PIN challenge.
+/// Sent on the pairing channel. Carries either the one-time [secret] from the
+/// QR code or the [pin] half of the typed code — never both.
 class PairRequest extends ClientMessage {
   const PairRequest({
-    required this.pin,
     required this.deviceName,
     required this.platform,
+    required this.deviceId,
+    this.secret,
+    this.pin,
+    this.version = protocolVersion,
   });
 
-  final String pin;
   final String deviceName;
   final String platform;
+  final String deviceId;
+  final String? secret;
+  final String? pin;
+  final int version;
 
   @override
   Map<String, dynamic> toJson() => {
         't': 'pair',
-        'pin': pin,
         'name': deviceName,
         'plat': platform,
+        'did': deviceId,
+        'v': version,
+        if (secret != null) 'sec': secret,
+        if (pin != null) 'pin': pin,
       };
 
   factory PairRequest.fromJson(Map<String, dynamic> j) => PairRequest(
-        pin: j['pin'] as String? ?? '',
         deviceName: j['name'] as String? ?? 'Unknown device',
         platform: j['plat'] as String? ?? 'unknown',
+        deviceId: j['did'] as String? ?? '',
+        secret: j['sec'] as String?,
+        pin: j['pin'] as String?,
+        version: (j['v'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -305,7 +322,7 @@ sealed class HostMessage {
     if (t is! String) throw ProtocolError('frame is missing its "t" tag');
     return switch (t) {
       'welcome' => Welcome.fromJson(j),
-      'pairreq' => const PairRequired(),
+      'pairwait' => const PairPending(),
       'pairfail' => PairFailed.fromJson(j),
       'state' => HostState.fromJson(j),
       'kbd' => KeyboardHint.fromJson(j),
@@ -316,17 +333,20 @@ sealed class HostMessage {
   }
 }
 
-/// Sent once the connection is authenticated. [token] is persisted by the app
-/// so future connections skip the PIN — the "pair once" behaviour.
+/// Sent once pairing succeeds, and again at the start of every control
+/// session. [token] is the credential for the *next* connection: the host
+/// issues a fresh one each time, so a token is only ever useful once.
 class Welcome extends HostMessage {
   const Welcome({
     required this.token,
+    required this.hostId,
     required this.hostName,
     required this.hostVersion,
     this.version = protocolVersion,
   });
 
   final String token;
+  final String hostId;
   final String hostName;
   final String hostVersion;
   final int version;
@@ -335,6 +355,7 @@ class Welcome extends HostMessage {
   Map<String, dynamic> toJson() => {
         't': 'welcome',
         'tok': token,
+        'hid': hostId,
         'host': hostName,
         'hv': hostVersion,
         'v': version,
@@ -342,18 +363,20 @@ class Welcome extends HostMessage {
 
   factory Welcome.fromJson(Map<String, dynamic> j) => Welcome(
         token: j['tok'] as String? ?? '',
+        hostId: j['hid'] as String? ?? '',
         hostName: j['host'] as String? ?? 'PC',
         hostVersion: j['hv'] as String? ?? '?',
         version: (j['v'] as num?)?.toInt() ?? 0,
       );
 }
 
-/// The host has no valid token for this device and is showing a PIN.
-class PairRequired extends HostMessage {
-  const PairRequired();
+/// The code was right; the host is now waiting for someone to click "Allow"
+/// on the PC.
+class PairPending extends HostMessage {
+  const PairPending();
 
   @override
-  Map<String, dynamic> toJson() => {'t': 'pairreq'};
+  Map<String, dynamic> toJson() => {'t': 'pairwait'};
 }
 
 class PairFailed extends HostMessage {

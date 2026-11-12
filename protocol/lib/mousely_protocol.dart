@@ -9,3 +9,4 @@ export 'src/codec.dart';
 export 'src/discovery.dart';
 export 'src/enums.dart';
 export 'src/messages.dart';
+export 'src/pairing.dart';

@@ -12,14 +12,21 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- Keeps the screen alive through a talk. -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Scanning the pairing QR code. Asked for only when the user taps
+         "Scan"; typing the code works without it. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
-    <!-- The host is a PC on your own LAN reached over ws://, so cleartext has
-         to be allowed; Android blocks it by default from API 28 onward. -->
+    <!-- Everything goes over TLS, so cleartext stays forbidden. Backups are
+         off: the pairing token must never leave this phone in a backup. -->
     <application
         android:label="Mousely"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

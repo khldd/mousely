@@ -151,13 +151,18 @@ class _ControlScreenState extends State<ControlScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text(
-                  reconnecting
-                      ? (link.message ?? 'Reconnecting…')
-                      : link.latencyMs == null
-                          ? 'Connected'
-                          : '${link.latencyMs} ms',
-                  style: Theme.of(context).textTheme.bodySmall,
+                // Only this line listens to latency, so a ping updates one
+                // label rather than rebuilding the screen.
+                ValueListenableBuilder<int?>(
+                  valueListenable: link.latencyMs,
+                  builder: (context, latency, _) => Text(
+                    reconnecting
+                        ? (link.message ?? 'Reconnecting…')
+                        : latency == null
+                            ? 'Connected'
+                            : '$latency ms',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ],
             ),

@@ -1,12 +1,18 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
 
+import 'src/audit_log.dart';
 import 'src/input_engine.dart';
+import 'src/native_shell.dart';
+import 'src/net_interfaces.dart';
 import 'src/notification_controller.dart';
 import 'src/pairing_store.dart';
 import 'src/server.dart';
+import 'src/tls_identity.dart';
 import 'src/ui/host_home.dart';
 import 'src/ui/pointer_overlay.dart';
 import 'src/ui/theme.dart';
@@ -27,14 +33,19 @@ Future<void> main() async {
   );
 
   final notifications = NotificationController();
+  final shell = NativeShell();
+  final log = AuditLog.inDirectory(store.directory);
 
   final server = MouselyServer(
     store: store,
     input: input,
     notifications: notifications,
+    identity: await TlsIdentity.loadOrCreate(store.directory),
     // Null when Core Audio will not bind, in which case the server falls back
     // to media keys for volume.
     volume: VolumeController.tryCreate(),
+    probe: NetworkProbe(categories: shell.networkCategories),
+    log: log,
   );
 
   await server.start();
@@ -43,6 +54,7 @@ Future<void> main() async {
     server: server,
     input: input,
     notifications: notifications,
+    shell: shell,
   ));
 }
 
@@ -51,12 +63,14 @@ class MouselyHostApp extends StatelessWidget {
     required this.server,
     required this.input,
     required this.notifications,
+    required this.shell,
     super.key,
   });
 
   final MouselyServer server;
   final InputEngine input;
   final NotificationController notifications;
+  final NativeShell shell;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -67,6 +81,7 @@ class MouselyHostApp extends StatelessWidget {
           server: server,
           input: input,
           notifications: notifications,
+          shell: shell,
         ),
       );
 }
@@ -77,18 +92,20 @@ class MouselyHostApp extends StatelessWidget {
 ///
 /// Flutter on Windows gives an app one window, so it changes costume rather
 /// than opening a second one. While the overlay is up the panel is not
-/// reachable — which is fine, because at that point the phone is the interface.
+/// reachable, so the tray icon and the panic hotkey are the way back.
 class HostShell extends StatefulWidget {
   const HostShell({
     required this.server,
     required this.input,
     required this.notifications,
+    required this.shell,
     super.key,
   });
 
   final MouselyServer server;
   final InputEngine input;
   final NotificationController notifications;
+  final NativeShell shell;
 
   @override
   State<HostShell> createState() => _HostShellState();
@@ -102,17 +119,36 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
   WindowControl? _window;
   ({int left, int top, int width, int height})? _panelBounds;
 
+  MouselyServer get server => widget.server;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.server.onPointerChanged = _onPointerChanged;
+    server
+      ..onPointerChanged = _onPointerChanged
+      ..onClientConnected = _onClientConnected
+      ..onApprovalNeeded = _onApprovalNeeded
+      ..addListener(_syncTray);
+
+    widget.shell
+      ..onOpen = _leaveOverlayIfNeeded
+      ..onPauseChanged = ((paused) => server.setPaused(paused))
+      ..onDisconnect = server.disconnectAll
+      ..onPanic = _panic
+      ..onQuit = _quit;
+
+    _syncTray();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.server.onPointerChanged = null;
+    server
+      ..onPointerChanged = null
+      ..onClientConnected = null
+      ..onApprovalNeeded = null
+      ..removeListener(_syncTray);
     // Never leave the user's notifications switched off because the host
     // happened to close while quiet mode was on.
     widget.notifications.restore();
@@ -123,7 +159,62 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
   Future<AppExitResponse> didRequestAppExit() async {
     widget.notifications.restore();
     widget.input.releaseAll();
+    await server.log.flush();
     return AppExitResponse.exit;
+  }
+
+  String? _lastTooltip;
+
+  void _syncTray() {
+    final clients = server.clients;
+    final tooltip = server.paused
+        ? 'Mousely Host — paused'
+        : clients.isEmpty
+            ? 'Mousely Host — waiting for a phone'
+            : 'Mousely Host — ${clients.map((c) => c.deviceName).join(', ')} '
+                'in control';
+    if (tooltip == _lastTooltip) return;
+    _lastTooltip = tooltip;
+    unawaited(widget.shell.setTray(tooltip: tooltip, paused: server.paused));
+  }
+
+  void _onClientConnected(ConnectedClient client) {
+    unawaited(widget.shell.notify(
+      '${client.deviceName} connected',
+      'It can now control this PC. Ctrl+Alt+Shift+M disconnects it instantly.',
+    ));
+  }
+
+  void _onApprovalNeeded(PairApproval approval) {
+    _leaveOverlayIfNeeded();
+    unawaited(widget.shell.show());
+  }
+
+  /// Ctrl+Alt+Shift+M: everybody out, nothing back in until resumed here.
+  Future<void> _panic() async {
+    await server.setPaused(true);
+    _leaveOverlayIfNeeded();
+    unawaited(widget.shell.show());
+    unawaited(widget.shell.notify(
+      'Mousely paused',
+      'All phones were disconnected. Resume from the tray or the window.',
+    ));
+  }
+
+  Future<void> _quit() async {
+    widget.notifications.restore();
+    widget.input.releaseAll();
+    await server.stop();
+    await server.log.flush();
+    await widget.shell.quit();
+    // Without the native shell (tests, an old runner) leave the hard way.
+    exit(0);
+  }
+
+  void _leaveOverlayIfNeeded() {
+    if (!_pointerVisible) return;
+    setState(() => _pointerVisible = false);
+    _leaveOverlayMode();
   }
 
   /// Resolved lazily: the native window does not exist yet when [initState]
@@ -219,6 +310,6 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
         ),
       );
     }
-    return HostHome(server: widget.server, input: widget.input);
+    return HostHome(server: server, input: widget.input);
   }
 }

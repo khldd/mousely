@@ -22,9 +22,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  // Set by the "Start with Windows" entry: run quietly in the tray.
+  bool start_hidden = false;
+  for (const auto& argument : command_line_arguments) {
+    if (argument == "--minimized") start_hidden = true;
+  }
+
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
+  FlutterWindow window(project, start_hidden);
 
   // A tall, narrow control panel rather than a document window: the host shows
   // a pairing PIN and a short settings list, and spends most of its life

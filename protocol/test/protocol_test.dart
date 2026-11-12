@@ -7,9 +7,11 @@ import 'package:test/test.dart';
 void main() {
   group('client frames round-trip', () {
     final samples = <ClientMessage>[
-      const Hello(deviceName: 'Pixel 8', platform: 'android', token: 'abc123'),
-      const Hello(deviceName: 'Pixel 8', platform: 'android'),
-      const PairRequest(pin: '481920', deviceName: 'Pixel 8', platform: 'android'),
+      const Hello(deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
+      const PairRequest(
+          pin: '481920', deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
+      const PairRequest(
+          secret: 's3cret', deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
       const MouseMove(12.5, -3.25),
       const MouseButtonEvent(MouseButton.left, pressed: true),
       const MouseButtonEvent(MouseButton.right, pressed: false),
@@ -39,8 +41,10 @@ void main() {
 
   group('host frames round-trip', () {
     final samples = <HostMessage>[
-      const Welcome(token: 'tok', hostName: 'DESKTOP-1', hostVersion: '1.0.0'),
-      const PairRequired(),
+      const Welcome(
+          token: 'tok', hostId: 'h1', hostName: 'DESKTOP-1', hostVersion: '1.0.0'),
+      const PairPending(),
+      const PairFailed(PairFailure.closed),
       const PairFailed(PairFailure.wrongPin, attemptsLeft: 2),
       const HostState(volume: 0.35, muted: false, dndEnabled: true, pointerVisible: false),
       const KeyboardHint(textFieldFocused: true),
@@ -86,26 +90,144 @@ void main() {
     });
   });
 
+  group('mistyped fields are protocol errors, never stray exceptions', () {
+    for (final frame in [
+      '{"t":"hello","name":5}',
+      '{"t":"mv","x":"1"}',
+      '{"t":"clk","b":"l","n":1e999}',
+      '{"t":"ping","n":"x"}',
+      '{"t":"txt","s":[1]}',
+      '{"t":"btn","b":"l","d":"yes"}',
+      '{"t":7}',
+    ]) {
+      test(frame, () {
+        expect(() => Codec.decodeClient(frame), throwsA(isA<ProtocolError>()));
+      });
+    }
+
+    test('an oversized frame is refused before parsing', () {
+      final big = '{"t":"txt","s":"${'a' * Codec.maxFrameLength}"}';
+      expect(() => Codec.decodeClient(big), throwsA(isA<ProtocolError>()));
+    });
+  });
+
   group('discovery beacon', () {
-    test('round-trips', () {
-      const beacon = HostBeacon(
-        hostName: 'DESKTOP-1',
+    test('round-trips, taking the address from the packet source', () {
+      final payload = HostBeacon.encodePayload(
         hostId: 'id-1',
-        address: '192.168.1.20',
         port: defaultControlPort,
-        version: '1.0.0',
+        protocol: protocolVersion,
+        hostName: 'DESKTOP-1',
+        pairingOpen: true,
       );
-      final decoded = HostBeacon.tryDecode(beacon.encode().codeUnits)!;
+      final decoded = HostBeacon.tryDecode(
+        payload.codeUnits,
+        sourceAddress: '192.168.1.20',
+      )!;
       expect(decoded.hostName, 'DESKTOP-1');
       expect(decoded.address, '192.168.1.20');
       expect(decoded.port, defaultControlPort);
-      expect(decoded.controlUri.toString(), 'ws://192.168.1.20:$defaultControlPort/ws');
+      expect(decoded.pairingOpen, isTrue);
     });
 
-    test('ignores foreign broadcast traffic', () {
-      expect(HostBeacon.tryDecode('hello'.codeUnits), isNull);
-      expect(HostBeacon.tryDecode('{"m":"OTHER/1"}'.codeUnits), isNull);
-      expect(HostBeacon.tryDecode('{"m":"MOUSELY/1"}'.codeUnits), isNull);
+    test('says nothing about the PC unless pairing is open', () {
+      final payload = HostBeacon.encodePayload(
+        hostId: 'id-1',
+        port: defaultControlPort,
+        protocol: protocolVersion,
+        hostName: 'DESKTOP-1',
+      );
+      expect(payload, isNot(contains('DESKTOP-1')));
+      final decoded =
+          HostBeacon.tryDecode(payload.codeUnits, sourceAddress: '10.0.0.2')!;
+      expect(decoded.hostName, isNull);
+      expect(decoded.pairingOpen, isFalse);
+    });
+
+    test('a payload cannot name a different address', () {
+      const forged =
+          '{"m":"MOUSELY/2","id":"id-1","port":47655,"v":2,"ip":"6.6.6.6"}';
+      final decoded =
+          HostBeacon.tryDecode(forged.codeUnits, sourceAddress: '10.0.0.9')!;
+      expect(decoded.address, '10.0.0.9');
+    });
+
+    test('ignores foreign and malformed traffic', () {
+      HostBeacon? d(String s) =>
+          HostBeacon.tryDecode(s.codeUnits, sourceAddress: '10.0.0.2');
+      expect(d('hello'), isNull);
+      expect(d('{"m":"OTHER/1"}'), isNull);
+      expect(d('{"m":"MOUSELY/2"}'), isNull);
+      expect(d('{"m":"MOUSELY/2","id":5,"port":1,"v":2}'), isNull);
+      expect(d('{"m":"MOUSELY/2","id":"a","port":"x","v":2}'), isNull);
+      expect(d('{"m":"MOUSELY/2","id":"a","port":99999,"v":2}'), isNull);
+      expect(d('{"m":"MOUSELY/1","id":"a","port":47655,"v":1}'), isNull);
+    });
+  });
+
+  group('pairing invite', () {
+    final fp = 'ab' * 32;
+    final invite = PairingInvite(
+      hostId: 'id-1',
+      hostName: 'DESKTOP & 1',
+      addresses: const ['192.168.1.20', '10.0.0.4'],
+      port: 47655,
+      fingerprint: fp,
+      secret: 'Zm9vYmFyYmF6cXV4MTIzNA',
+    );
+
+    test('round-trips through its QR text', () {
+      final decoded = PairingInvite.tryParse(invite.encode())!;
+      expect(decoded.hostId, 'id-1');
+      expect(decoded.hostName, 'DESKTOP & 1');
+      expect(decoded.addresses, ['192.168.1.20', '10.0.0.4']);
+      expect(decoded.port, 47655);
+      expect(decoded.fingerprint, fp);
+      expect(decoded.secret, invite.secret);
+    });
+
+    test('rejects unrelated or damaged QR codes', () {
+      expect(PairingInvite.tryParse('https://example.com'), isNull);
+      expect(PairingInvite.tryParse('mousely://pair?v=2'), isNull);
+      expect(
+        PairingInvite.tryParse(invite.encode().replaceFirst(fp, 'abcd')),
+        isNull,
+      );
+      expect(
+        PairingInvite.tryParse(
+            invite.encode().replaceFirst('192.168.1.20%2C10.0.0.4', 'evil.com')),
+        isNull,
+      );
+    });
+  });
+
+  group('typed pairing code', () {
+    final fp = 'cd' * 32;
+    final other = 'ef' * 32;
+
+    test('is ten digits and verifies against the right certificate', () {
+      final code = PairingCode.compose('481920', fp);
+      expect(code, matches(RegExp(r'^\d{10}$')));
+      expect(PairingCode.verify(code, fp), '481920');
+      expect(PairingCode.verify('${code.substring(0, 5)} ${code.substring(5)}', fp),
+          '481920');
+    });
+
+    test('fails against an impostor certificate', () {
+      // Different certificates must not share check digits for most PINs.
+      var collisions = 0;
+      for (var i = 0; i < 2000; i++) {
+        final pin = i.toString().padLeft(6, '0');
+        if (PairingCode.verify(PairingCode.compose(pin, fp), other) != null) {
+          collisions++;
+        }
+      }
+      expect(collisions, lessThan(5));
+    });
+
+    test('rejects the wrong length', () {
+      expect(PairingCode.verify('123456', fp), isNull);
+      expect(PairingCode.verify('', fp), isNull);
     });
   });
 }
