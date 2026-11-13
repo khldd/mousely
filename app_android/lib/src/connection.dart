@@ -163,7 +163,9 @@ class MouselyLink extends ChangeNotifier {
             compression: CompressionOptions.compressionOff,
           ).timeout(_connectTimeout);
         } on WebSocketException catch (e) {
-          if (e.httpStatusCode == HttpStatus.notFound) return PairOutcome.closed;
+          if (e.httpStatusCode == HttpStatus.notFound) {
+            return PairOutcome.closed;
+          }
           continue;
         } on Object {
           continue;
@@ -203,12 +205,13 @@ class MouselyLink extends ChangeNotifier {
     pairStage.value = PairStage.connecting;
     try {
       String? seen;
-      final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
-        ..connectionTimeout = _connectTimeout
-        ..badCertificateCallback = (cert, _, _) {
-          seen = certificateFingerprint(cert.der);
-          return true;
-        };
+      final client =
+          HttpClient(context: SecurityContext(withTrustedRoots: false))
+            ..connectionTimeout = _connectTimeout
+            ..badCertificateCallback = (cert, _, _) {
+              seen = certificateFingerprint(cert.der);
+              return true;
+            };
 
       final WebSocket socket;
       try {
@@ -227,8 +230,9 @@ class MouselyLink extends ChangeNotifier {
 
       pairStage.value = PairStage.verifying;
       final fingerprint = seen;
-      final pin =
-          fingerprint == null ? null : proto.PairingCode.verify(code, fingerprint);
+      final pin = fingerprint == null
+          ? null
+          : proto.PairingCode.verify(code, fingerprint);
       if (fingerprint == null || pin == null) {
         await socket.close();
         return PairOutcome.mismatch;
@@ -296,11 +300,9 @@ class MouselyLink extends ChangeNotifier {
             finish(switch (message.reason) {
               proto.PairFailure.wrongPin => PairOutcome.wrongCode,
               proto.PairFailure.closed ||
-              proto.PairFailure.expired =>
-                PairOutcome.closed,
+              proto.PairFailure.expired => PairOutcome.closed,
               proto.PairFailure.denied ||
-              proto.PairFailure.rejected =>
-                PairOutcome.denied,
+              proto.PairFailure.rejected => PairOutcome.denied,
               proto.PairFailure.tooManyAttempts => PairOutcome.tooManyAttempts,
             });
           case proto.HostError():
@@ -377,7 +379,7 @@ class MouselyLink extends ChangeNotifier {
     }
 
     final candidates = [
-      if (_beaconAddress != null) _beaconAddress!,
+      ?_beaconAddress,
       ...host.addresses.where((a) => a != _beaconAddress),
     ];
 
@@ -445,8 +447,8 @@ class MouselyLink extends ChangeNotifier {
       busy
           ? 'Another phone is controlling ${host.hostName}.'
           : paused
-              ? '${host.hostName} has paused Mousely.'
-              : 'Cannot reach ${host.hostName}. Is it on and on this Wi-Fi?',
+          ? '${host.hostName} has paused Mousely.'
+          : 'Cannot reach ${host.hostName}. Is it on and on this Wi-Fi?',
       slow: busy || paused,
     );
   }
@@ -491,11 +493,15 @@ class MouselyLink extends ChangeNotifier {
       cancelOnError: true,
     );
 
-    socket.add(proto.Codec.encodeClient(proto.Hello(
-      deviceName: deviceName,
-      platform: 'android',
-      deviceId: storage.deviceId,
-    )));
+    socket.add(
+      proto.Codec.encodeClient(
+        proto.Hello(
+          deviceName: deviceName,
+          platform: 'android',
+          deviceId: storage.deviceId,
+        ),
+      ),
+    );
 
     final reply = await welcome.future.timeout(
       _welcomeTimeout,
@@ -590,8 +596,9 @@ class MouselyLink extends ChangeNotifier {
     final sample = DateTime.now().difference(sent).inMilliseconds;
     final previous = latencyMs.value;
     // Smoothed, so the readout does not flicker with every sample.
-    latencyMs.value =
-        previous == null ? sample : ((previous * 3 + sample) / 4).round();
+    latencyMs.value = previous == null
+        ? sample
+        : ((previous * 3 + sample) / 4).round();
   }
 
   /// Called when the app comes back to the foreground. Whatever the socket
@@ -744,8 +751,8 @@ class MouselyLink extends ChangeNotifier {
       final previous = _motionSentAt;
       _motionStartAt =
           previous != null && now - previous <= _motionGap && now > previous
-              ? previous
-              : now - _oneFrame;
+          ? previous
+          : now - _oneFrame;
     }
     _motionLatestAt = now;
   }
@@ -778,7 +785,11 @@ class MouselyLink extends ChangeNotifier {
     }
     if (_pendingScrollX != 0 || _pendingScrollY != 0) {
       _sendMotion(
-          proto.Codec.motionScroll, _pendingScrollX, _pendingScrollY, interval);
+        proto.Codec.motionScroll,
+        _pendingScrollX,
+        _pendingScrollY,
+        interval,
+      );
       _pendingScrollX = 0;
       _pendingScrollY = 0;
     }
@@ -874,9 +885,9 @@ class MouselyLink extends ChangeNotifier {
     required bool visible,
     required proto.PointerStyle style,
     required double size,
-  }) =>
-      _sendDiscrete(
-          proto.PointerCommand(visible: visible, style: style, size: size));
+  }) => _sendDiscrete(
+    proto.PointerCommand(visible: visible, style: style, size: size),
+  );
 
   void dnd({required bool enabled}) =>
       _sendDiscrete(proto.DndCommand(enabled: enabled));
@@ -886,7 +897,8 @@ class MouselyLink extends ChangeNotifier {
     const chunk = 1500;
     for (var i = 0; i < text.length; i += chunk) {
       _sendDiscrete(
-          proto.TypeText(text.substring(i, min(text.length, i + chunk))));
+        proto.TypeText(text.substring(i, min(text.length, i + chunk))),
+      );
     }
   }
 

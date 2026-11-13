@@ -21,25 +21,55 @@ class DpapiProtector implements KeyProtector {
   static final _crypt32 = DynamicLibrary.open('crypt32.dll');
   static final _kernel32 = DynamicLibrary.open('kernel32.dll');
 
-  static final _protect = _crypt32.lookupFunction<
-      Int32 Function(Pointer<_Blob>, Pointer<Utf16>, Pointer<_Blob>,
-          Pointer<Void>, Pointer<Void>, Uint32, Pointer<_Blob>),
-      int Function(Pointer<_Blob>, Pointer<Utf16>, Pointer<_Blob>,
-          Pointer<Void>, Pointer<Void>, int, Pointer<_Blob>)>(
-    'CryptProtectData',
-  );
+  static final _protect = _crypt32
+      .lookupFunction<
+        Int32 Function(
+          Pointer<_Blob>,
+          Pointer<Utf16>,
+          Pointer<_Blob>,
+          Pointer<Void>,
+          Pointer<Void>,
+          Uint32,
+          Pointer<_Blob>,
+        ),
+        int Function(
+          Pointer<_Blob>,
+          Pointer<Utf16>,
+          Pointer<_Blob>,
+          Pointer<Void>,
+          Pointer<Void>,
+          int,
+          Pointer<_Blob>,
+        )
+      >('CryptProtectData');
 
-  static final _unprotect = _crypt32.lookupFunction<
-      Int32 Function(Pointer<_Blob>, Pointer<Pointer<Utf16>>, Pointer<_Blob>,
-          Pointer<Void>, Pointer<Void>, Uint32, Pointer<_Blob>),
-      int Function(Pointer<_Blob>, Pointer<Pointer<Utf16>>, Pointer<_Blob>,
-          Pointer<Void>, Pointer<Void>, int, Pointer<_Blob>)>(
-    'CryptUnprotectData',
-  );
+  static final _unprotect = _crypt32
+      .lookupFunction<
+        Int32 Function(
+          Pointer<_Blob>,
+          Pointer<Pointer<Utf16>>,
+          Pointer<_Blob>,
+          Pointer<Void>,
+          Pointer<Void>,
+          Uint32,
+          Pointer<_Blob>,
+        ),
+        int Function(
+          Pointer<_Blob>,
+          Pointer<Pointer<Utf16>>,
+          Pointer<_Blob>,
+          Pointer<Void>,
+          Pointer<Void>,
+          int,
+          Pointer<_Blob>,
+        )
+      >('CryptUnprotectData');
 
-  static final _localFree = _kernel32.lookupFunction<
-      Pointer<Void> Function(Pointer<Void>),
-      Pointer<Void> Function(Pointer<Void>)>('LocalFree');
+  static final _localFree = _kernel32
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Void>),
+        Pointer<Void> Function(Pointer<Void>)
+      >('LocalFree');
 
   /// CRYPTPROTECT_UI_FORBIDDEN: never pop a dialog from a background app.
   static const _noUi = 0x1;
@@ -51,30 +81,38 @@ class DpapiProtector implements KeyProtector {
   Uint8List unprotect(Uint8List sealed) => _run(sealed, seal: false);
 
   Uint8List _run(Uint8List input, {required bool seal}) => using((arena) {
-        final inBlob = arena<_Blob>();
-        final outBlob = arena<_Blob>();
-        final buffer = arena<Uint8>(input.length);
-        buffer.asTypedList(input.length).setAll(0, input);
-        inBlob.ref
-          ..size = input.length
-          ..data = buffer;
+    final inBlob = arena<_Blob>();
+    final outBlob = arena<_Blob>();
+    final buffer = arena<Uint8>(input.length);
+    buffer.asTypedList(input.length).setAll(0, input);
+    inBlob.ref
+      ..size = input.length
+      ..data = buffer;
 
-        final ok = seal
-            ? _protect(inBlob, nullptr, nullptr, nullptr, nullptr, _noUi,
-                outBlob)
-            : _unprotect(inBlob, nullptr, nullptr, nullptr, nullptr, _noUi,
-                outBlob);
-        if (ok == 0) {
-          throw StateError('Windows could not ${seal ? 'protect' : 'open'} '
-              'the host key');
-        }
+    final ok = seal
+        ? _protect(inBlob, nullptr, nullptr, nullptr, nullptr, _noUi, outBlob)
+        : _unprotect(
+            inBlob,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            _noUi,
+            outBlob,
+          );
+    if (ok == 0) {
+      throw StateError(
+        'Windows could not ${seal ? 'protect' : 'open'} '
+        'the host key',
+      );
+    }
 
-        final result = Uint8List.fromList(
-          outBlob.ref.data.asTypedList(outBlob.ref.size),
-        );
-        _localFree(outBlob.ref.data.cast());
-        return result;
-      });
+    final result = Uint8List.fromList(
+      outBlob.ref.data.asTypedList(outBlob.ref.size),
+    );
+    _localFree(outBlob.ref.data.cast());
+    return result;
+  });
 }
 
 final class _Blob extends Struct {
@@ -93,7 +131,7 @@ final class _Blob extends Struct {
 /// the phone's credentials or reading what is typed.
 class TlsIdentity {
   TlsIdentity._(this.certificatePem, this._privateKeyPem)
-      : fingerprint = fingerprintOfPem(certificatePem);
+    : fingerprint = fingerprintOfPem(certificatePem);
 
   final String certificatePem;
   final String _privateKeyPem;
@@ -122,7 +160,9 @@ class TlsIdentity {
     if (await certFile.exists() && await keyFile.exists()) {
       try {
         final cert = await certFile.readAsString();
-        final key = utf8.decode(protector.unprotect(await keyFile.readAsBytes()));
+        final key = utf8.decode(
+          protector.unprotect(await keyFile.readAsBytes()),
+        );
         final identity = TlsIdentity._(cert, key);
         // Building the context proves the pair actually matches.
         identity.serverContext;
@@ -136,7 +176,9 @@ class TlsIdentity {
     await directory.create(recursive: true);
     await certFile.writeAsString(identity.certificatePem);
     await keyFile.writeAsBytes(
-      protector.protect(Uint8List.fromList(utf8.encode(identity._privateKeyPem))),
+      protector.protect(
+        Uint8List.fromList(utf8.encode(identity._privateKeyPem)),
+      ),
       flush: true,
     );
     return identity;

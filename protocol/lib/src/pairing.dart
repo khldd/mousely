@@ -34,18 +34,18 @@ class PairingInvite {
   static const _scheme = 'mousely';
 
   String encode() => Uri(
-        scheme: _scheme,
-        host: 'pair',
-        queryParameters: {
-          'v': '2',
-          'id': hostId,
-          'n': hostName,
-          'a': addresses.join(','),
-          'p': '$port',
-          'fp': fingerprint,
-          's': secret,
-        },
-      ).toString();
+    scheme: _scheme,
+    host: 'pair',
+    queryParameters: {
+      'v': '2',
+      'id': hostId,
+      'n': hostName,
+      'a': addresses.join(','),
+      'p': '$port',
+      'fp': fingerprint,
+      's': secret,
+    },
+  ).toString();
 
   /// Returns null for anything that is not a well-formed Mousely invite, so
   /// pointing the camera at an unrelated QR code is simply ignored.
@@ -104,9 +104,10 @@ abstract final class PairingCode {
   static const length = pinLength + checkLength;
 
   static String checkDigits(String pin, String fingerprint) {
-    final mac = Hmac(sha256, utf8.encode(pin))
-        .convert(utf8.encode(fingerprint.toLowerCase()))
-        .bytes;
+    final mac = Hmac(
+      sha256,
+      utf8.encode(pin),
+    ).convert(utf8.encode(fingerprint.toLowerCase())).bytes;
     final value =
         ((mac[0] << 24) | (mac[1] << 16) | (mac[2] << 8) | mac[3]) & 0x7fffffff;
     return (value % 10000).toString().padLeft(checkLength, '0');

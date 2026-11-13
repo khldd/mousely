@@ -72,10 +72,7 @@ void main() {
     // Only the digest should be persisted, so a leaked config file cannot be
     // replayed to take control of the PC.
     expect(await file.readAsString(), isNot(contains(token)));
-    expect(
-      await file.readAsString(),
-      contains(PairingStore.hashToken(token)),
-    );
+    expect(await file.readAsString(), contains(PairingStore.hashToken(token)));
   });
 
   test('tokens are distinct across devices', () async {

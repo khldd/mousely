@@ -13,31 +13,37 @@ import '../gestures/gesture_engine.dart';
 import '../storage.dart';
 
 /// Human names for gesture actions, as the trackpad announces them.
-(String, IconData) describeAction(proto.GestureAction action) => switch (action) {
-      proto.GestureAction.taskView => ('Task view', Icons.view_carousel_rounded),
-      proto.GestureAction.showDesktop => ('Desktop', Icons.desktop_windows_rounded),
-      proto.GestureAction.previousDesktop =>
-        ('Previous desktop', Icons.west_rounded),
-      proto.GestureAction.nextDesktop => ('Next desktop', Icons.east_rounded),
-      proto.GestureAction.notifications =>
-        ('Notifications', Icons.notifications_rounded),
-      proto.GestureAction.quickSettings => ('Quick settings', Icons.tune_rounded),
-      proto.GestureAction.back => ('Back', Icons.arrow_back_rounded),
-      proto.GestureAction.forward => ('Forward', Icons.arrow_forward_rounded),
-      proto.GestureAction.snapLeft =>
-        ('Snap left', Icons.vertical_split_rounded),
-      proto.GestureAction.snapRight =>
-        ('Snap right', Icons.vertical_split_rounded),
-      proto.GestureAction.maximize => ('Maximise', Icons.open_in_full_rounded),
-      proto.GestureAction.minimize => ('Minimise', Icons.minimize_rounded),
-      proto.GestureAction.playPause => ('Play / pause', Icons.play_arrow_rounded),
-      proto.GestureAction.switcherOpen ||
-      proto.GestureAction.switcherNext ||
-      proto.GestureAction.switcherPrevious ||
-      proto.GestureAction.switcherClose ||
-      proto.GestureAction.switcherCancel =>
-        ('Switch apps', Icons.swap_horiz_rounded),
-    };
+(String, IconData) describeAction(
+  proto.GestureAction action,
+) => switch (action) {
+  proto.GestureAction.taskView => ('Task view', Icons.view_carousel_rounded),
+  proto.GestureAction.showDesktop => ('Desktop', Icons.desktop_windows_rounded),
+  proto.GestureAction.previousDesktop => (
+    'Previous desktop',
+    Icons.west_rounded,
+  ),
+  proto.GestureAction.nextDesktop => ('Next desktop', Icons.east_rounded),
+  proto.GestureAction.notifications => (
+    'Notifications',
+    Icons.notifications_rounded,
+  ),
+  proto.GestureAction.quickSettings => ('Quick settings', Icons.tune_rounded),
+  proto.GestureAction.back => ('Back', Icons.arrow_back_rounded),
+  proto.GestureAction.forward => ('Forward', Icons.arrow_forward_rounded),
+  proto.GestureAction.snapLeft => ('Snap left', Icons.vertical_split_rounded),
+  proto.GestureAction.snapRight => ('Snap right', Icons.vertical_split_rounded),
+  proto.GestureAction.maximize => ('Maximise', Icons.open_in_full_rounded),
+  proto.GestureAction.minimize => ('Minimise', Icons.minimize_rounded),
+  proto.GestureAction.playPause => ('Play / pause', Icons.play_arrow_rounded),
+  proto.GestureAction.switcherOpen ||
+  proto.GestureAction.switcherNext ||
+  proto.GestureAction.switcherPrevious ||
+  proto.GestureAction.switcherClose ||
+  proto.GestureAction.switcherCancel => (
+    'Switch apps',
+    Icons.swap_horiz_rounded,
+  ),
+};
 
 /// The trackpad: a touch surface feeding the [GestureEngine], drawing what
 /// the fingers are doing, and the three mouse buttons.
@@ -68,6 +74,7 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
 
   final _repaint = _Notifier();
   final List<_Ripple> _ripples = [];
+
   /// Created on the first tap, so a pad that is never tapped never ticks.
   Ticker? _rippleTicker;
 
@@ -91,8 +98,8 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
   }
 
   @override
-  void didUpdateWidget(TrackpadSurface old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(TrackpadSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
     settings.applyTo(engine.config);
   }
 
@@ -126,8 +133,7 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
   void move(double dx, double dy, Duration at) => link.move(dx, dy, at: at);
 
   @override
-  void scroll(double dx, double dy, Duration at) =>
-      link.scroll(dx, dy, at: at);
+  void scroll(double dx, double dy, Duration at) => link.scroll(dx, dy, at: at);
 
   @override
   void click(proto.MouseButton button) => link.click(button);
@@ -226,15 +232,18 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
 
   /// Asks Android not to treat swipes from the pad's edges as "back".
   void _excludeSystemGestures(Rect? rect) {
-    unawaited(const MethodChannel('mousely/net')
-        .invokeMethod<void>('excludeGestures', {
-      if (rect != null) ...{
-        'left': rect.left,
-        'top': rect.top,
-        'right': rect.right,
-        'bottom': rect.bottom,
-      },
-    }).catchError((Object _) {}));
+    unawaited(
+      const MethodChannel('mousely/net')
+          .invokeMethod<void>('excludeGestures', {
+            if (rect != null) ...{
+              'left': rect.left,
+              'top': rect.top,
+              'right': rect.right,
+              'bottom': rect.bottom,
+            },
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   Rect? _excludedRect;
@@ -293,102 +302,118 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
 
   Widget _pad(BuildContext context) {
     final phase = engine.phase;
-    final dragging = phase == GesturePhase.dragging ||
+    final dragging =
+        phase == GesturePhase.dragging ||
         phase == GesturePhase.dragLocked ||
         engine.dragArmed ||
         _leftLatched;
 
-    return LayoutBuilder(builder: (context, constraints) {
-      engine.padSize = constraints.biggest;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _updateExclusion();
-      });
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        engine.padSize = constraints.biggest;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _updateExclusion();
+        });
 
-      return Semantics(
-        label: 'Trackpad. Move one finger to move the pointer, tap to click, '
-            'two fingers to scroll.',
-        child: AnimatedContainer(
-          key: _padKey,
-          duration: MMotion.medium,
-          curve: MMotion.standard,
-          decoration: BoxDecoration(
-            color: dragging
-                ? Color.alphaBlend(
-                    MColors.accent.withValues(alpha: 0.06), MColors.surface)
-                : MColors.surface,
-            borderRadius: MRadius.extraLarge,
-            border: Border.all(
+        return Semantics(
+          label:
+              'Trackpad. Move one finger to move the pointer, tap to click, '
+              'two fingers to scroll.',
+          child: AnimatedContainer(
+            key: _padKey,
+            duration: MMotion.medium,
+            curve: MMotion.standard,
+            decoration: BoxDecoration(
               color: dragging
-                  ? MColors.accent.withValues(alpha: 0.55)
-                  : MColors.border,
-              width: dragging ? 1.5 : 1,
+                  ? Color.alphaBlend(
+                      MColors.accent.withValues(alpha: 0.06),
+                      MColors.surface,
+                    )
+                  : MColors.surface,
+              borderRadius: MRadius.extraLarge,
+              border: Border.all(
+                color: dragging
+                    ? MColors.accent.withValues(alpha: 0.55)
+                    : MColors.border,
+                width: dragging ? 1.5 : 1,
+              ),
             ),
-          ),
-          child: ClipRRect(
-            borderRadius: MRadius.extraLarge,
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _onDown,
-              onPointerMove: _onMove,
-              onPointerUp: _onUp,
-              onPointerCancel: _onCancel,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const RepaintBoundary(
-                    child: CustomPaint(painter: _GridPainter()),
-                  ),
-                  RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _TouchPainter(
-                        engine: engine,
-                        ripples: _ripples,
-                        repaint: _repaint,
-                      ),
+            child: ClipRRect(
+              borderRadius: MRadius.extraLarge,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _onDown,
+                onPointerMove: _onMove,
+                onPointerUp: _onUp,
+                onPointerCancel: _onCancel,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const RepaintBoundary(
+                      child: CustomPaint(painter: _GridPainter()),
                     ),
-                  ),
-                  Positioned(
-                    top: MSpace.md,
-                    left: 0,
-                    right: 0,
-                    child: Center(child: _statusChip(phase)),
-                  ),
-                  Positioned(
-                    bottom: MSpace.md,
-                    left: MSpace.lg,
-                    right: MSpace.lg,
-                    child: IgnorePointer(
-                      child: AnimatedOpacity(
-                        opacity: engine.touches.isEmpty && !dragging ? 1 : 0,
-                        duration: MMotion.slow,
-                        child: Text(
-                          'Tap to click · two fingers to scroll or zoom · '
-                          'three or four to switch',
-                          textAlign: TextAlign.center,
-                          style: MType.caption.copyWith(
-                              color: MColors.textMuted.withValues(alpha: 0.7)),
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _TouchPainter(
+                          engine: engine,
+                          ripples: _ripples,
+                          repaint: _repaint,
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      top: MSpace.md,
+                      left: 0,
+                      right: 0,
+                      child: Center(child: _statusChip(phase)),
+                    ),
+                    Positioned(
+                      bottom: MSpace.md,
+                      left: MSpace.lg,
+                      right: MSpace.lg,
+                      child: IgnorePointer(
+                        child: AnimatedOpacity(
+                          opacity: engine.touches.isEmpty && !dragging ? 1 : 0,
+                          duration: MMotion.slow,
+                          child: Text(
+                            'Tap to click · two fingers to scroll or zoom · '
+                            'three or four to switch',
+                            textAlign: TextAlign.center,
+                            style: MType.caption.copyWith(
+                              color: MColors.textMuted.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   Widget _statusChip(GesturePhase phase) {
     final announcement = _announcement;
-    final (String, IconData)? chip = announcement ??
+    final (String, IconData)? chip =
+        announcement ??
         switch (phase) {
-          GesturePhase.dragLocked => ('Holding — tap to drop', Icons.pan_tool_rounded),
+          GesturePhase.dragLocked => (
+            'Holding — tap to drop',
+            Icons.pan_tool_rounded,
+          ),
           GesturePhase.dragging => ('Dragging', Icons.pan_tool_rounded),
-          _ when engine.dragArmed => ('Move to drag', Icons.pan_tool_alt_rounded),
-          _ when _leftLatched => ('Left button held — tap Left to release',
-              Icons.pan_tool_rounded),
+          _ when engine.dragArmed => (
+            'Move to drag',
+            Icons.pan_tool_alt_rounded,
+          ),
+          _ when _leftLatched => (
+            'Left button held — tap Left to release',
+            Icons.pan_tool_rounded,
+          ),
           _ => null,
         };
 
@@ -414,7 +439,8 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
                     color: MColors.surfaceTop,
                     borderRadius: MRadius.pill,
                     border: Border.all(
-                        color: MColors.accent.withValues(alpha: 0.4)),
+                      color: MColors.accent.withValues(alpha: 0.4),
+                    ),
                     boxShadow: MElevation.floating,
                   ),
                   child: Row(
@@ -422,8 +448,10 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
                     children: [
                       Icon(chip.$2, size: 16, color: MColors.accent),
                       const SizedBox(width: MSpace.sm - 2),
-                      Text(chip.$1,
-                          style: MType.bodyStrong.copyWith(fontSize: 13)),
+                      Text(
+                        chip.$1,
+                        style: MType.bodyStrong.copyWith(fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
@@ -507,10 +535,12 @@ class _TouchPainter extends CustomPainter {
 
     for (final t in active) {
       final glow = Paint()
-        ..shader = RadialGradient(colors: [
-          MColors.accent.withValues(alpha: 0.38),
-          MColors.accent.withValues(alpha: 0),
-        ]).createShader(Rect.fromCircle(center: t.position, radius: 46));
+        ..shader = RadialGradient(
+          colors: [
+            MColors.accent.withValues(alpha: 0.38),
+            MColors.accent.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromCircle(center: t.position, radius: 46));
       canvas.drawCircle(t.position, 46, glow);
       canvas.drawCircle(t.position, 20, _ring);
     }
@@ -525,10 +555,16 @@ class _TouchPainter extends CustomPainter {
       switch (engine.phase) {
         case GesturePhase.scrolling:
           // Rails along the edges, like a scrollbar coming alive.
-          canvas.drawLine(Offset(size.width - 8, c.dy - 28),
-              Offset(size.width - 8, c.dy + 28), _rail);
-          canvas.drawLine(Offset(c.dx - 28, size.height - 8),
-              Offset(c.dx + 28, size.height - 8), _rail);
+          canvas.drawLine(
+            Offset(size.width - 8, c.dy - 28),
+            Offset(size.width - 8, c.dy + 28),
+            _rail,
+          );
+          canvas.drawLine(
+            Offset(c.dx - 28, size.height - 8),
+            Offset(c.dx + 28, size.height - 8),
+            _rail,
+          );
         case GesturePhase.pinching:
           var spread = 0.0;
           for (final t in active) {
@@ -544,9 +580,9 @@ class _TouchPainter extends CustomPainter {
 
     final now = DateTime.now();
     for (final r in ripples) {
-      final t = (now.difference(r.born).inMicroseconds /
-              _Ripple.life.inMicroseconds)
-          .clamp(0.0, 1.0);
+      final t =
+          (now.difference(r.born).inMicroseconds / _Ripple.life.inMicroseconds)
+              .clamp(0.0, 1.0);
       final eased = Curves.easeOutCubic.transform(t);
       canvas.drawCircle(
         r.at,
@@ -648,32 +684,32 @@ class _MouseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        hint: hint,
-        child: MPressable(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          haptic: false,
-          semanticLabel: '$label mouse button',
-          child: AnimatedContainer(
-            duration: MMotion.fast,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active ? MColors.accentSoft : MColors.surface,
-              borderRadius: MRadius.large,
-              border: Border.all(
-                color: active
-                    ? MColors.accent.withValues(alpha: 0.6)
-                    : MColors.border,
-              ),
-            ),
-            child: Text(
-              label,
-              style: MType.button.copyWith(
-                fontSize: compact ? 13 : 14,
-                color: active ? MColors.accent : MColors.textSecondary,
-              ),
-            ),
+    hint: hint,
+    child: MPressable(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      haptic: false,
+      semanticLabel: '$label mouse button',
+      child: AnimatedContainer(
+        duration: MMotion.fast,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? MColors.accentSoft : MColors.surface,
+          borderRadius: MRadius.large,
+          border: Border.all(
+            color: active
+                ? MColors.accent.withValues(alpha: 0.6)
+                : MColors.border,
           ),
         ),
-      );
+        child: Text(
+          label,
+          style: MType.button.copyWith(
+            fontSize: compact ? 13 : 14,
+            color: active ? MColors.accent : MColors.textSecondary,
+          ),
+        ),
+      ),
+    ),
+  );
 }

@@ -1,236 +1,211 @@
 # Mousely
 
-Control your Windows PC from your Android phone: a full multi-touch trackpad
-when you're sitting down, and presentation controls when you stand up.
+Control your Windows PC from your Android phone: a multi-touch trackpad with
+real gestures when you are sitting down, and presentation controls when you
+stand up.
 
 Two apps talk to each other over your own Wi-Fi. Nothing leaves your network,
-there is no account, and there is no dongle.
+there is no account, no cloud and no dongle — and nobody but a phone you
+paired yourself can connect.
 
 ```
-┌─────────────────┐         UDP beacon :47654         ┌──────────────────┐
-│  Mousely        │ ◀───────── discovery ──────────── │  Mousely Host    │
-│  (Android)      │                                   │  (Windows)       │
-│                 │ ────────── WebSocket :47655 ─────▶│                  │
-│  trackpad       │            control channel        │  SendInput       │
-│  presentation   │                                   │  Core Audio      │
-└─────────────────┘                                   └──────────────────┘
+┌─────────────────┐       UDP beacon :47654 (hint only)     ┌──────────────────┐
+│  Mousely        │ ◀──────────── discovery ──────────────  │  Mousely Host    │
+│  (Android)      │                                         │  (Windows)       │
+│                 │ ──── TLS WebSocket :47655, pinned ────▶ │                  │
+│  gesture engine │      certificate, bearer token          │  SendInput       │
+│  presenter      │                                         │  Core Audio      │
+└─────────────────┘                                         └──────────────────┘
 ```
+
+> Mousely is a personal project, shared as open source. It is not on any app
+> store; you build and install it yourself.
 
 ## What it does
 
-**Trackpad**
-- One finger drag — move the cursor, with sub-pixel accumulation so slow
-  precise movement stays smooth
-- One finger tap — left click
-- Two finger tap — right click
-- Three finger tap — middle click
-- Two finger drag — scroll, vertical and horizontal
-- Long press then drag, or double-tap then drag — hold the left button down
-- Explicit Left / Middle / Right buttons under the pad
-
-**Presentation**
-- Next / previous slide, first / last, start show (F5), end show (Esc)
-- Blank to black (B) and blank to white (W)
-- Digital pointer in three styles — laser dot, ring, and a spotlight that dims
-  everything else on screen
-- Exact volume control with a real slider, plus mute
-- Silence Windows notifications for the length of your talk
-- Media play/pause, next, previous
-
-**Typing**
-- A keyboard sheet that forwards what you type to the PC as you type it,
-  including Enter, Tab, Esc and backspace
-- Click a text field on the PC and the keyboard comes up on its own — no second
-  tap. Turn it off with *Keyboard on tap* in Settings
-
-**Connection**
-- The PC broadcasts itself; the phone lists nearby PCs with no typing
-- Pair once with a 6-digit PIN, then reconnect automatically forever after
-- Automatic reconnection with backoff if you walk out of range
-- Live latency display
-- Manual address entry for networks that block broadcast
-
-## Project layout
-
-| Directory | What it is |
+**Trackpad** — feels like a laptop's precision touchpad
+| Gesture | Does |
 |---|---|
-| `protocol/` | Pure Dart package: the wire format both sides share |
-| `host_windows/` | Flutter Windows desktop app — `Mousely Host` |
-| `app_android/` | Flutter Android app — `Mousely` |
-| `tools/` | Scripts that draw the launcher artwork |
+| One finger | Move the pointer, with speed-based acceleration |
+| Tap · two-finger tap · three-finger tap | Left · right · middle click (double and triple taps work) |
+| Rest a finger until it buzzes, then move | Drag. Optional drag lock and three-finger drag |
+| Two fingers | Scroll on both axes, with axis lock and momentum (touch to stop) |
+| Pinch | Zoom (Ctrl + wheel) |
+| Three fingers up · down | Task view · show desktop |
+| Three fingers sideways | App switcher — keep sliding to pick a window, lift to switch |
+| Four fingers sideways | Previous / next virtual desktop |
+| Four-finger tap | Notification centre |
+| Two fingers from the edge (optional) | Back / forward |
 
-Putting the protocol in a shared package means a change to a message shape is a
-compile error on whichever side forgets to keep up, rather than a runtime
-mismatch you discover mid-presentation.
+Every multi-finger gesture can be remapped in Settings. Palms and resting
+thumbs are ignored, the pointer never moves when you only meant to tap, and the
+wobble of lifting a finger is filtered out. An animated guide shows each
+gesture the first time you open the trackpad.
 
-## Requirements
+**Presentation** — next / previous, start and end the show with a talk clock,
+blank to black or white, an on-screen pointer (laser dot, ring or spotlight)
+steered from the phone, exact volume and mute, quiet mode for Windows
+notifications, and media controls.
 
-- Flutter 3.44+
-- JDK 17 (this project used Temurin 17 at `C:\src\jdk17`)
-- Android SDK with platform 36 and build-tools 36
-- Visual Studio Build Tools with the Windows SDK, for the desktop build
+**Typing** — a keyboard sheet that mirrors what you type, including
+autocorrect and edits in the middle, plus Enter, Tab, Esc, arrows and the rest.
+Click a text field on the PC and the keyboard comes up by itself.
 
-## Building
+**Everywhere** — portrait, landscape and tablet layouts; live latency; automatic
+reconnection that follows the PC to a new IP address; haptics throughout.
 
-No Windows setting has to be changed first. The host deliberately uses **no
-Flutter plugins** — `win32`, `ffi` and `crypto` are plain FFI/Dart packages, and
-window management is done through `user32` directly in
-[`window_control.dart`](host_windows/lib/src/window_control.dart). Any single
-plugin would make the build create symlinks, which on Windows requires the user
-to turn on Developer Mode first. Avoiding that is why the host resolves
-`%APPDATA%` itself instead of using `path_provider`, and manipulates its own
-window instead of using `window_manager`.
+## Security model
 
-### The host
+An app that can move your mouse and type is, in effect, remote control of your
+PC. Mousely is built so that only phones you paired can do anything:
+
+- **Pairing is off unless you open it.** In Mousely Host, *Pair a phone* opens
+  a two-minute window, then it closes by itself. Outside that window the
+  pairing endpoint does not exist.
+- **Pairing proves both sides.** The QR code carries the PC's certificate
+  fingerprint and a 128-bit one-time secret. The typed fallback is a ten-digit
+  code whose last four digits are derived from the PC's certificate, so the
+  phone detects a machine in the middle before it sends anything; the PC then
+  asks you to click *Allow*. Five wrong attempts — across all connections —
+  close the window.
+- **Everything is encrypted, and the phone pins the PC.** All traffic is TLS.
+  The phone remembers the certificate it paired with and refuses any other,
+  so a fake discovery beacon or a hostile access point gets nothing — not
+  even the phone's credentials.
+- **No token, no channel.** The control channel checks the phone's token on the
+  HTTP upgrade itself; without a valid one there is no WebSocket to send frames
+  down. Tokens are single-use (a new one is issued every session), lapse after
+  90 days unused, and are stored on the phone in the Android Keystore.
+- **Small surface.** Only private addresses on real network adapters are
+  listened on — not VPN or virtual adapters, and not on networks Windows calls
+  *Public* unless you trust that network. Browser requests are refused, so a web
+  page on your PC cannot reach the host. Repeated refusals get an address
+  blocked for escalating periods. The discovery beacon carries only an id, a
+  port and a version.
+- **Visible and controllable.** A tray icon shows who is connected, Windows
+  notifies you when a phone connects, each phone's abilities (pointer,
+  keyboard, presenting, volume) can be switched off, and
+  **Ctrl + Alt + Shift + M** disconnects everyone and pauses Mousely from
+  anywhere. A local activity log records connections and refusals — never
+  anything you type.
+
+**The limit, stated plainly:** a phone you *have* paired can do whatever someone
+sitting at your keyboard could do. Pair only your own phone, and use *Forget*
+on the PC if you lose it. Mousely Host runs as a normal user, so it cannot
+interact with elevated windows, UAC prompts or the lock screen; do not run it
+as administrator.
+
+To check a running host from another machine:
+
+```bash
+dart run tools/security_check.dart 192.168.1.20
+```
+
+## Install
+
+**On the PC:** run `MouselyHostSetup-<version>.exe` (see *Build*). It installs
+Mousely Host, adds one Windows Firewall rule that lets the host accept
+connections on **private** networks only, and can start Mousely with Windows,
+quietly in the tray. Uninstalling removes the rule, the startup entry and the
+pairing data.
+
+If your home Wi-Fi is set to *Public* in Windows, Mousely will not listen on
+it. Either set it to *Private* (Settings › Network & internet › Wi-Fi ›
+your network) or press **Trust** next to it under *Networks* in Mousely Host.
+
+**On the phone:** install the APK that matches your phone (almost always
+`app-arm64-v8a-release.apk`). Open Mousely, press *Pair a phone* on the PC and
+scan the code.
+
+## Build
+
+Requires Flutter 3.44+ with the Windows desktop and Android toolchains.
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
+```
+
+That builds the host, the installer (if [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+is installed) and per-architecture APKs into `dist/`. Or individually:
 
 ```bash
 cd host_windows && flutter build windows --release
 ```
 
-The result is `build/windows/x64/runner/Release/mousely_host.exe`, which you can
-run directly or copy anywhere.
-
-### The phone app
-
 ```bash
-cd app_android && flutter build apk --release
+cd app_android && flutter build apk --release --split-per-abi
 ```
 
-The result is `build/app/outputs/flutter-apk/app-release.apk`. Copy it to your
-phone and open it, or install over USB with `flutter install`.
+**Signing the Android app.** Release builds use the key described in
+`app_android/android/key.properties` (never committed):
 
-### Icons
-
-The launcher artwork is drawn, not hand-edited, so it can be regenerated at any
-size. `tools/make_icon.ps1` draws the source images into `app_android/assets/icon/`
-and `tools/make_ico.ps1` packs the same artwork into the host's multi-frame
-`.ico`. After changing the artwork:
-
-```bash
-cd app_android && dart run flutter_launcher_icons
+```
+storeFile=C:/path/to/mousely-release.jks
+storePassword=...
+keyAlias=mousely
+keyPassword=...
 ```
 
-One thing worth knowing if you resize the glyph: the adaptive-icon foreground
-was sized by compositing it against a circular mask and looking at the result,
-not by arithmetic. Reasoning from the documented 16% inset and 66% safe zone
-predicted a value that rendered almost touching the mask edge.
+Without it they fall back to the debug key, which installs fine but cannot
+update an APK signed with your own key. Create a key once with
+`keytool -genkey -v -keystore mousely-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mousely`
+and keep it safe.
 
-### Tests
+**Versioning.** `dart run tools/bump_version.dart 2.1.0` sets the version in
+every package and in both apps.
+
+## Test
 
 ```bash
 cd protocol && dart test
 ```
 
 ```bash
+cd ui_kit && flutter test
+```
+
+```bash
 cd host_windows && flutter test
 ```
 
-## Using it
+```bash
+cd app_android && flutter test
+```
 
-1. Run **Mousely Host** on the PC. It shows the addresses it is listening on.
-2. Open **Mousely** on the phone. Your PC appears under *Nearby PCs*.
-3. Tap it. The PC shows a 6-digit PIN; type it on the phone.
-4. That's it — the phone remembers the PC and reconnects on its own next time.
+The phone's tests include end-to-end runs of its real connection code against
+the real host over TLS, every gesture as a scripted touch sequence, and every
+screen at four sizes and two text scales. GitHub Actions runs all of it, plus
+both release builds and the installer, on every push.
 
-### If the PC doesn't appear
+## Project layout
 
-- Both devices must be on the same Wi-Fi network. Phones on mobile data cannot
-  see the PC.
-- Windows Firewall will prompt on first run. Allow Mousely Host on **private**
-  networks. If you dismissed that prompt, add the rule manually:
+| Directory | What it is |
+|---|---|
+| `protocol/` | Pure Dart package: messages, the binary motion frame, discovery and pairing codes |
+| `ui_kit/` | The design system shared by both apps: tokens, theme, components |
+| `host_windows/` | Flutter Windows app — Mousely Host. Native tray, hotkey and network checks live in `windows/runner/native_shell.cpp` |
+| `app_android/` | Flutter Android app — Mousely. The gesture engine is `lib/src/gestures/` |
+| `installer/` | Inno Setup script for the host |
+| `tools/` | Release build, version bump, security check, icon generators |
 
-  ```bash
-  netsh advfirewall firewall add rule name="Mousely Host" dir=in action=allow program="C:\path\to\mousely_host.exe" enable=yes profile=private
-  ```
+## Troubleshooting
 
-- Some networks — especially guest and corporate Wi-Fi — block the broadcast
-  used for discovery. Use *Enter an address manually* with the address shown in
-  the host window.
+- **The PC does not appear on the phone.** Both must be on the same Wi-Fi, and
+  the network must be *Private* or trusted in Mousely Host (see *Install*).
+  Guest networks often block devices from seeing each other; scan the QR code
+  instead, which carries the address.
+- **"Something at this address is not the PC you paired with."** Mousely Host
+  was reinstalled or its data folder was removed, so it has a new identity.
+  Forget the PC on the phone and pair again. If you did not reinstall anything,
+  treat this as a warning.
+- **"No longer recognises this phone."** The phone was forgotten on the PC, or
+  was not used for 90 days. Pair again.
+- **Nothing happens in some windows.** Mousely runs as a normal user and
+  Windows does not let it control elevated (administrator) windows. This is
+  intentional.
+- **Quiet mode left notifications off.** Mousely puts them back when it exits,
+  and again the next time it starts if it was closed unexpectedly.
 
-## How it works
+## Licence
 
-**Input** is synthesised with `SendInput`, which injects at the same level as a
-physical mouse or keyboard, so applications cannot tell the difference. Slide
-control is just the arrow keys, F5, Esc, B and W — the keystrokes PowerPoint,
-Google Slides and most PDF viewers already agree on, which is why it works
-everywhere without integration.
-
-**Volume** goes through the Core Audio `IAudioEndpointVolume` interface so the
-phone can both set an exact level and display the real one. `package:win32`
-doesn't bind that interface, so it is called through its COM vtable directly in
-[`volume_controller.dart`](host_windows/lib/src/volume_controller.dart). Every
-call is defensive: if Core Audio won't bind, the host falls back to media keys
-and volume still works, just in coarse steps.
-
-**Silencing notifications** toggles the per-user notification switches in the
-registry. Windows has never exposed a public API for Focus Assist. The original
-values are captured on first use and restored when the host exits, so this can
-never leave your notifications off for good.
-
-**The digital pointer** stretches the host window over the whole virtual
-desktop, makes it click-through and always-on-top, and paints the pointer there.
-Flutter on Windows gives an app one window, so it changes costume rather than
-opening a second one — which is why the host panel is hidden while the pointer
-is on.
-
-**The automatic keyboard** asks two questions after each click. First, is a
-Win32 caret blinking? That costs about a millisecond and settles it for every
-native application. Only if the answer is no does it fall back to UI Automation,
-which is the sole signal that works for Chrome and Electron — the things people
-actually type into.
-
-That second query is a cross-process call, and a process that does not answer
-makes it sit until COM gives up. Measured here with a fullscreen game focused,
-that was **2.6 seconds per call**. Run inline it would have frozen the whole
-host after every click, taking cursor movement and scrolling down with it. So it
-runs in its own isolate behind a 220 ms budget, and a window that will not
-answer simply means the keyboard does not appear by itself. See
-[`focus_detector.dart`](host_windows/lib/src/focus_detector.dart).
-
-**Pointer motion** is accumulated on the phone and flushed every 8 ms rather
-than sent per touch event, and the host keeps the sub-pixel remainder between
-frames. Truncating fractional movement is what makes remote cursors feel sticky
-at low speeds; carrying it over is what fixes that.
-
-## Security
-
-- The control channel is bound to the LAN and every command except the handshake
-  is refused until the connection is authenticated.
-- Pairing issues a 256-bit random bearer token. Only its SHA-256 is stored on
-  the PC, so a copy of the host's config file does not let anyone drive it.
-- Token comparison is constant-time.
-- PINs expire after three minutes and allow five attempts.
-- You can revoke any phone from the host panel.
-
-This is a LAN tool and the transport is plain `ws://`. Anyone already on your
-network who has a valid token can control the PC. That is the same trust model
-as a wireless mouse, and it is why pairing exists — but it is worth knowing
-before you run it on untrusted Wi-Fi.
-
-## Known limitations
-
-- **Wi-Fi only; there is no Bluetooth transport.** Mousely advertises "Wi-Fi +
-  Bluetooth". Only Wi-Fi is implemented here. Adding BLE would mean running a
-  GATT server on Windows through WinRT, which `package:win32` does not usefully
-  cover, and the payoff is small: a LAN reaches considerably further than BLE
-  and has lower latency, so Wi-Fi is the better link in every room where both
-  work. The gap is real, and it matters in exactly one situation — a venue with
-  no shared Wi-Fi at all.
-
-- **The host panel is hidden while the digital pointer is on.** Single-window
-  tradeoff described above. Turn the pointer off from the phone to get it back.
-- **`UAC`-elevated windows ignore synthesised input.** Windows blocks a
-  non-elevated process from sending input to an elevated one. Run the host as
-  administrator if you need to control an elevated app.
-- **Kernel anti-cheat drivers block it entirely.** Riot Vanguard (League of
-  Legends, Valorant), EasyAntiCheat and BattlEye exist specifically to stop
-  synthetic input, which is exactly what `SendInput` produces. While one of
-  those is running, Mousely cannot move the cursor — and neither can any other
-  remote-mouse app, including the commercial one. This was observed on this
-  machine during development: the cursor tests pass normally and fail while
-  Vanguard is active, which is why
-  [`input_engine_test.dart`](host_windows/test/input_engine_test.dart) skips
-  rather than fails when input is being blocked.
-- **Blank-screen buttons track their own state.** The host sends B and W, but
-  PowerPoint owns whether the screen is actually blanked, so toggling it from
-  the keyboard can leave the phone's highlight out of step.
+MIT — see [LICENSE](LICENSE).

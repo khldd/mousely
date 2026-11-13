@@ -25,27 +25,30 @@ void main() {
     expect(await detector.isTextInputFocused(), isA<bool>());
   });
 
-  test('every answer arrives inside the budget, even when nothing replies',
-      () async {
-    final detector = await FocusDetector.create();
-    addTearDown(detector.dispose);
+  test(
+    'every answer arrives inside the budget, even when nothing replies',
+    () async {
+      final detector = await FocusDetector.create();
+      addTearDown(detector.dispose);
 
-    // The regression this guards: with UI Automation called inline, a
-    // fullscreen game in the foreground made each of these take about 2.6
-    // seconds, which would have frozen the server after every click.
-    for (var i = 0; i < 10; i++) {
-      final watch = Stopwatch()..start();
-      await detector.isTextInputFocused();
-      watch.stop();
+      // The regression this guards: with UI Automation called inline, a
+      // fullscreen game in the foreground made each of these take about 2.6
+      // seconds, which would have frozen the server after every click.
+      for (var i = 0; i < 10; i++) {
+        final watch = Stopwatch()..start();
+        await detector.isTextInputFocused();
+        watch.stop();
 
-      expect(
-        watch.elapsedMilliseconds,
-        lessThan(600),
-        reason: 'call $i took ${watch.elapsedMilliseconds}ms; the click path '
-            'must never wait on an unresponsive window',
-      );
-    }
-  });
+        expect(
+          watch.elapsedMilliseconds,
+          lessThan(600),
+          reason:
+              'call $i took ${watch.elapsedMilliseconds}ms; the click path '
+              'must never wait on an unresponsive window',
+        );
+      }
+    },
+  );
 
   test('a burst of clicking does not queue up work', () async {
     final detector = await FocusDetector.create();

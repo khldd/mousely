@@ -45,7 +45,9 @@ class HostInterface {
     if (parts.length != 4 || parts.contains(null)) return false;
     final a = parts[0]!;
     final b = parts[1]!;
-    return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
+    return a == 10 ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168);
   }
 
   /// Adapters created by virtual machines, containers and VPN clients. The
@@ -77,8 +79,9 @@ class HostInterface {
 }
 
 /// Category and network name for an adapter, keyed by its IPv4 address.
-typedef CategoryLookup = Future<
-    Map<String, ({NetworkCategory category, String? networkName})>> Function();
+typedef CategoryLookup =
+    Future<Map<String, ({NetworkCategory category, String? networkName})>>
+    Function();
 
 /// Enumerates this PC's network adapters.
 class NetworkProbe {

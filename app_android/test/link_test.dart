@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -87,8 +86,11 @@ void main() {
 
     final saved = storage.hosts.single;
     expect(saved.fingerprint, identity.fingerprint);
-    expect(secrets.values.values.single, isNotEmpty,
-        reason: 'the token lives in the secret store');
+    expect(
+      secrets.values.values.single,
+      isNotEmpty,
+      reason: 'the token lives in the secret store',
+    );
   });
 
   test('the token rotates and the next launch reconnects with it', () async {
@@ -142,8 +144,11 @@ void main() {
       code: forged,
     );
     expect(outcome, PairOutcome.mismatch);
-    expect(window.attemptsLeft, MouselyServer.pairingAttempts,
-        reason: 'the PC never even saw a guess');
+    expect(
+      window.attemptsLeft,
+      MouselyServer.pairingAttempts,
+      reason: 'the PC never even saw a guess',
+    );
   });
 
   test('a wrong code reports it', () async {

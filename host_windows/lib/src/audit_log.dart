@@ -29,9 +29,8 @@ class AuditLog {
   AuditLog.memory() : _file = null;
 
   /// Writes to `mousely.log` inside [directory], keeping one older file.
-  factory AuditLog.inDirectory(Directory directory) => AuditLog._(
-        File('${directory.path}${Platform.pathSeparator}mousely.log'),
-      );
+  factory AuditLog.inDirectory(Directory directory) =>
+      AuditLog._(File('${directory.path}${Platform.pathSeparator}mousely.log'));
 
   final File? _file;
 

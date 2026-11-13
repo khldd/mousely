@@ -147,26 +147,27 @@ class VolumeController {
   }
 }
 
-typedef _ActivateNative = Int32 Function(
-  Pointer<IntPtr>,
-  Pointer<GUID>,
-  Uint32,
-  Pointer<Void>,
-  Pointer<Pointer<IntPtr>>,
-);
-typedef _ActivateDart = int Function(
-  Pointer<IntPtr>,
-  Pointer<GUID>,
-  int,
-  Pointer<Void>,
-  Pointer<Pointer<IntPtr>>,
-);
+typedef _ActivateNative =
+    Int32 Function(
+      Pointer<IntPtr>,
+      Pointer<GUID>,
+      Uint32,
+      Pointer<Void>,
+      Pointer<Pointer<IntPtr>>,
+    );
+typedef _ActivateDart =
+    int Function(
+      Pointer<IntPtr>,
+      Pointer<GUID>,
+      int,
+      Pointer<Void>,
+      Pointer<Pointer<IntPtr>>,
+    );
 
 typedef _GetFloatNative = Int32 Function(Pointer<IntPtr>, Pointer<Float>);
 typedef _GetFloatDart = int Function(Pointer<IntPtr>, Pointer<Float>);
 
-typedef _SetFloatNative = Int32 Function(
-    Pointer<IntPtr>, Float, Pointer<GUID>);
+typedef _SetFloatNative = Int32 Function(Pointer<IntPtr>, Float, Pointer<GUID>);
 typedef _SetFloatDart = int Function(Pointer<IntPtr>, double, Pointer<GUID>);
 
 typedef _GetIntNative = Int32 Function(Pointer<IntPtr>, Pointer<Int32>);

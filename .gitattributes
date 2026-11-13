@@ -1,0 +1,10 @@
+# Source is stored with LF line endings everywhere, so diffs and CI are the
+# same on Windows and Linux. Windows-only scripts keep CRLF.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.iss text eol=crlf
+*.rc text eol=crlf
+*.png binary
+*.ico binary
+*.jar binary

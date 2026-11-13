@@ -41,10 +41,16 @@ final _demos = <_Demo>[
   const _Demo('Click', 'Tap with one finger.', 1, _tap),
   const _Demo('Right click', 'Tap with two fingers.', 2, _tap),
   const _Demo('Middle click', 'Tap with three fingers.', 3, _tap),
-  _Demo('Scroll', 'Two fingers up or down. Flick to coast; touch to stop.', 2,
-      _swipe(const Offset(0, 1))),
+  _Demo(
+    'Scroll',
+    'Two fingers up or down. Flick to coast; touch to stop.',
+    2,
+    _swipe(const Offset(0, 1)),
+  ),
   _Demo('Zoom', 'Spread or pinch two fingers.', 2, (t) {
-    final s = 0.6 + 0.9 * Curves.easeInOut.transform((math.sin(t * math.pi * 2) + 1) / 2);
+    final s =
+        0.6 +
+        0.9 * Curves.easeInOut.transform((math.sin(t * math.pi * 2) + 1) / 2);
     return (at: const Offset(0.5, 0.5), down: true, spread: s);
   }),
   _Demo('Drag', 'Rest a finger until it buzzes, then move it.', 1, (t) {
@@ -57,11 +63,18 @@ final _demos = <_Demo>[
   }),
   _Demo('Task view', 'Three fingers up.', 3, _swipe(const Offset(0, -1))),
   _Demo('Show desktop', 'Three fingers down.', 3, _swipe(const Offset(0, 1))),
-  _Demo('Switch apps',
-      'Three fingers sideways, and keep sliding to pick a window.', 3,
-      _swipe(const Offset(1, 0))),
-  _Demo('Switch desktops', 'Four fingers sideways.', 4,
-      _swipe(const Offset(-1, 0))),
+  _Demo(
+    'Switch apps',
+    'Three fingers sideways, and keep sliding to pick a window.',
+    3,
+    _swipe(const Offset(1, 0)),
+  ),
+  _Demo(
+    'Switch desktops',
+    'Four fingers sideways.',
+    4,
+    _swipe(const Offset(-1, 0)),
+  ),
   const _Demo('Notifications', 'Tap with four fingers.', 4, _tap),
 ];
 
@@ -90,7 +103,11 @@ class _GestureGuideScreenState extends State<GestureGuideScreen>
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final columns = width >= 900 ? 4 : width >= 560 ? 3 : 2;
+    final columns = width >= 900
+        ? 4
+        : width >= 560
+        ? 3
+        : 2;
     // Room for the animation plus a title and three lines of text at the
     // user's chosen text size.
     final text = MediaQuery.textScalerOf(context).scale(1);
@@ -104,7 +121,12 @@ class _GestureGuideScreenState extends State<GestureGuideScreen>
             surfaceTintColor: Colors.transparent,
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(MSpace.lg, 0, MSpace.lg, MSpace.md),
+            padding: const EdgeInsets.fromLTRB(
+              MSpace.lg,
+              0,
+              MSpace.lg,
+              MSpace.md,
+            ),
             sliver: SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
@@ -113,15 +135,17 @@ class _GestureGuideScreenState extends State<GestureGuideScreen>
                 mainAxisExtent: 110 + 96 * text,
               ),
               itemCount: _demos.length,
-              itemBuilder: (context, i) => _DemoCard(
-                demo: _demos[i],
-                clock: _clock,
-              ),
+              itemBuilder: (context, i) =>
+                  _DemoCard(demo: _demos[i], clock: _clock),
             ),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
-                MSpace.lg, MSpace.md, MSpace.lg, MSpace.huge),
+              MSpace.lg,
+              MSpace.md,
+              MSpace.lg,
+              MSpace.huge,
+            ),
             sliver: SliverToBoxAdapter(
               child: Column(
                 children: [
@@ -154,40 +178,40 @@ class _DemoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: '${demo.title}. ${demo.detail}',
-        excludeSemantics: true,
-        child: MCard(
-          padding: const EdgeInsets.all(MSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: MColors.surfaceHigh,
-                    borderRadius: MRadius.medium,
-                  ),
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _DemoPainter(demo, clock),
-                      size: Size.infinite,
-                    ),
-                  ),
+    label: '${demo.title}. ${demo.detail}',
+    excludeSemantics: true,
+    child: MCard(
+      padding: const EdgeInsets.all(MSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Container(
+              decoration: const BoxDecoration(
+                color: MColors.surfaceHigh,
+                borderRadius: MRadius.medium,
+              ),
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _DemoPainter(demo, clock),
+                  size: Size.infinite,
                 ),
               ),
-              const SizedBox(height: MSpace.md),
-              Text(demo.title, style: MType.bodyStrong),
-              const SizedBox(height: MSpace.xxs),
-              Text(
-                demo.detail,
-                style: MType.caption,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: MSpace.md),
+          Text(demo.title, style: MType.bodyStrong),
+          const SizedBox(height: MSpace.xxs),
+          Text(
+            demo.detail,
+            style: MType.caption,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _DemoPainter extends CustomPainter {
@@ -199,10 +223,7 @@ class _DemoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final frame = demo.path(clock.value);
-    final center = Offset(
-      frame.at.dx * size.width,
-      frame.at.dy * size.height,
-    );
+    final center = Offset(frame.at.dx * size.width, frame.at.dy * size.height);
     final gap = 18.0 * frame.spread;
     final first = -(demo.fingers - 1) / 2;
 
@@ -213,10 +234,12 @@ class _DemoPainter extends CustomPainter {
           p,
           18,
           Paint()
-            ..shader = RadialGradient(colors: [
-              MColors.accent.withValues(alpha: 0.45),
-              MColors.accent.withValues(alpha: 0),
-            ]).createShader(Rect.fromCircle(center: p, radius: 18)),
+            ..shader = RadialGradient(
+              colors: [
+                MColors.accent.withValues(alpha: 0.45),
+                MColors.accent.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromCircle(center: p, radius: 18)),
         );
       }
       canvas.drawCircle(

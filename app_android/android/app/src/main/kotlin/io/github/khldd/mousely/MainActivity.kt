@@ -1,4 +1,4 @@
-package com.example.mousely
+package io.github.khldd.mousely
 
 import android.content.Context
 import android.graphics.Rect

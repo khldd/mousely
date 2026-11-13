@@ -16,8 +16,7 @@ void main() {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  test('a generated identity serves TLS and matches its fingerprint',
-      () async {
+  test('a generated identity serves TLS and matches its fingerprint', () async {
     final identity = TlsIdentity.generate();
     expect(identity.fingerprint, matches(RegExp(r'^[0-9a-f]{64}$')));
 
@@ -41,8 +40,9 @@ void main() {
       };
     addTearDown(client.close);
 
-    final request =
-        await client.getUrl(Uri.parse('https://127.0.0.1:${server.port}/'));
+    final request = await client.getUrl(
+      Uri.parse('https://127.0.0.1:${server.port}/'),
+    );
     final response = await request.close();
     expect(await utf8.decodeStream(response), 'ok');
     expect(seen, identity.fingerprint);
@@ -67,9 +67,9 @@ void main() {
     addTearDown(client.close);
 
     expect(
-      () async => (await client
-              .getUrl(Uri.parse('https://127.0.0.1:${server.port}/')))
-          .close(),
+      () async => (await client.getUrl(
+        Uri.parse('https://127.0.0.1:${server.port}/'),
+      )).close(),
       throwsA(isA<HandshakeException>()),
     );
   });
@@ -79,11 +79,13 @@ void main() {
     final second = await TlsIdentity.loadOrCreate(temp);
     expect(second.fingerprint, first.fingerprint);
 
-    final sealed =
-        await File('${temp.path}${Platform.pathSeparator}host-key.bin')
-            .readAsBytes();
-    expect(utf8.decode(sealed, allowMalformed: true),
-        isNot(contains('PRIVATE KEY')));
+    final sealed = await File(
+      '${temp.path}${Platform.pathSeparator}host-key.bin',
+    ).readAsBytes();
+    expect(
+      utf8.decode(sealed, allowMalformed: true),
+      isNot(contains('PRIVATE KEY')),
+    );
   });
 
   test('DPAPI round-trips arbitrary bytes', () {
@@ -94,8 +96,9 @@ void main() {
 
   test('an unreadable key is replaced rather than blocking startup', () async {
     final first = await TlsIdentity.loadOrCreate(temp);
-    await File('${temp.path}${Platform.pathSeparator}host-key.bin')
-        .writeAsBytes([1, 2, 3]);
+    await File(
+      '${temp.path}${Platform.pathSeparator}host-key.bin',
+    ).writeAsBytes([1, 2, 3]);
     final second = await TlsIdentity.loadOrCreate(temp);
     expect(second.fingerprint, isNot(first.fingerprint));
   });

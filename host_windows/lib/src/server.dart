@@ -199,8 +199,8 @@ class MouselyServer extends ChangeNotifier {
     NetworkProbe? probe,
     AuditLog? log,
     this.bindOverride,
-  })  : probe = probe ?? NetworkProbe(),
-        log = log ?? AuditLog.memory();
+  }) : probe = probe ?? NetworkProbe(),
+       log = log ?? AuditLog.memory();
 
   final PairingStore store;
   final InputEngine input;
@@ -284,7 +284,7 @@ class MouselyServer extends ChangeNotifier {
 
   /// Called when the digital pointer is toggled, so the overlay can react.
   void Function(bool visible, proto.PointerStyle style, double size)?
-      onPointerChanged;
+  onPointerChanged;
 
   /// Called when a phone takes control, so the shell can show a notification.
   void Function(ConnectedClient client)? onClientConnected;
@@ -477,7 +477,8 @@ class MouselyServer extends ChangeNotifier {
           _lastError = null;
           changed = true;
         } on SocketException catch (e) {
-          _lastError = 'Could not listen on $address:$port: '
+          _lastError =
+              'Could not listen on $address:$port: '
               '${e.osError?.message ?? e.message}';
           changed = true;
         } on Object catch (e) {
@@ -530,8 +531,10 @@ class MouselyServer extends ChangeNotifier {
     try {
       // Bound to this adapter's own address so the broadcast leaves through
       // this adapter and arrives from the address the phone should dial.
-      final socket =
-          await RawDatagramSocket.bind(InternetAddress(listener.address), 0);
+      final socket = await RawDatagramSocket.bind(
+        InternetAddress(listener.address),
+        0,
+      );
       socket.broadcastEnabled = true;
       // Never read: this socket only talks.
       socket.readEventsEnabled = false;
@@ -543,14 +546,16 @@ class MouselyServer extends ChangeNotifier {
 
   void _broadcast() {
     final open = pairing != null;
-    final payload = utf8.encode(proto.HostBeacon.encodePayload(
-      hostId: store.hostId,
-      port: port,
-      protocol: proto.protocolVersion,
-      // The PC's name is only announced while its owner is pairing a phone.
-      hostName: open ? Platform.localHostname : null,
-      pairingOpen: open,
-    ));
+    final payload = utf8.encode(
+      proto.HostBeacon.encodePayload(
+        hostId: store.hostId,
+        port: port,
+        protocol: proto.protocolVersion,
+        // The PC's name is only announced while its owner is pairing a phone.
+        hostName: open ? Platform.localHostname : null,
+        pairingOpen: open,
+      ),
+    );
     for (final listener in _listeners.values) {
       try {
         listener.beacon?.send(
@@ -643,7 +648,10 @@ class MouselyServer extends ChangeNotifier {
     window.pending = null;
     approval._socket.send(const proto.PairFailed(proto.PairFailure.denied));
     unawaited(approval._socket.socket.close());
-    log.warn('pairing denied', '${approval.deviceName} ${approval.remoteAddress}');
+    log.warn(
+      'pairing denied',
+      '${approval.deviceName} ${approval.remoteAddress}',
+    );
     _closePairing();
   }
 
@@ -796,10 +804,12 @@ class MouselyServer extends ChangeNotifier {
     }
 
     if (message.version != proto.protocolVersion) {
-      pair.send(proto.HostError(
-        'This phone speaks protocol v${message.version}, but the host speaks '
-        'v${proto.protocolVersion}. Update both apps.',
-      ));
+      pair.send(
+        proto.HostError(
+          'This phone speaks protocol v${message.version}, but the host speaks '
+          'v${proto.protocolVersion}. Update both apps.',
+        ),
+      );
       unawaited(pair.socket.close());
       return;
     }
@@ -859,10 +869,12 @@ class MouselyServer extends ChangeNotifier {
     window.attemptsLeft--;
     _strike(pair.remoteAddress);
     log.warn('pairing attempt failed', '$what from ${pair.remoteAddress}');
-    pair.send(proto.PairFailed(
-      proto.PairFailure.wrongPin,
-      attemptsLeft: window.attemptsLeft,
-    ));
+    pair.send(
+      proto.PairFailed(
+        proto.PairFailure.wrongPin,
+        attemptsLeft: window.attemptsLeft,
+      ),
+    );
     if (window.attemptsLeft <= 0) {
       // Out of guesses: the window shuts for everyone, and a new one — with a
       // new code — has to be opened by hand on the PC.
@@ -873,10 +885,7 @@ class MouselyServer extends ChangeNotifier {
     }
   }
 
-  Future<void> _completePairing(
-    _PairSocket pair,
-    proto.PairRequest raw,
-  ) async {
+  Future<void> _completePairing(_PairSocket pair, proto.PairRequest raw) async {
     final window = _pairing;
     if (window == null) return;
     // Taking the window down first makes a second, simultaneous correct answer
@@ -896,15 +905,19 @@ class MouselyServer extends ChangeNotifier {
 
     // Any session the same phone still had open belonged to its old pairing.
     for (final client in _clients.toList()) {
-      if (client.device.id == request.deviceId) _dropClient(client, close: true);
+      if (client.device.id == request.deviceId) {
+        _dropClient(client, close: true);
+      }
     }
 
-    pair.send(proto.Welcome(
-      token: token,
-      hostId: store.hostId,
-      hostName: Platform.localHostname,
-      hostVersion: hostVersion,
-    ));
+    pair.send(
+      proto.Welcome(
+        token: token,
+        hostId: store.hostId,
+        hostName: Platform.localHostname,
+        hostVersion: hostVersion,
+      ),
+    );
     log.info('paired', '${request.deviceName} ${pair.remoteAddress}');
     _offenders.remove(pair.remoteAddress);
 
@@ -923,17 +936,20 @@ class MouselyServer extends ChangeNotifier {
   /// Names come from the other side and end up on screen and in the log.
   static String _cleanLabel(String raw, String fallback) {
     final cleaned = raw
-        .replaceAll(RegExp('[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]'), '')
+        .replaceAll(
+          RegExp('[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]'),
+          '',
+        )
         .trim();
     if (cleaned.isEmpty) return fallback;
     return cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned;
   }
 
   static proto.PairRequest _sanitised(proto.PairRequest r) => proto.PairRequest(
-        deviceName: _cleanLabel(r.deviceName, 'Phone'),
-        platform: _cleanLabel(r.platform, 'unknown'),
-        deviceId: r.deviceId,
-      );
+    deviceName: _cleanLabel(r.deviceName, 'Phone'),
+    platform: _cleanLabel(r.platform, 'unknown'),
+    deviceId: r.deviceId,
+  );
 
   // -------------------------------------------------------------------------
   // Control channel
@@ -963,10 +979,12 @@ class MouselyServer extends ChangeNotifier {
       return;
     }
 
-    final others =
-        _clients.where((c) => c.device.id != device.id).length;
+    final others = _clients.where((c) => c.device.id != device.id).length;
     if (others >= store.settings.maxControllers) {
-      log.warn('refused connection', '${device.name}: another phone is in control');
+      log.warn(
+        'refused connection',
+        '${device.name}: another phone is in control',
+      );
       await _refuse(request, HttpStatus.conflict);
       return;
     }
@@ -1170,10 +1188,12 @@ class MouselyServer extends ChangeNotifier {
     client.helloTimer?.cancel();
 
     if (hello.version != proto.protocolVersion) {
-      client.send(proto.HostError(
-        'This phone speaks protocol v${hello.version}, '
-        'but the host speaks v${proto.protocolVersion}. Update both apps.',
-      ));
+      client.send(
+        proto.HostError(
+          'This phone speaks protocol v${hello.version}, '
+          'but the host speaks v${proto.protocolVersion}. Update both apps.',
+        ),
+      );
       _dropClient(client, close: true);
       return;
     }
@@ -1192,12 +1212,14 @@ class MouselyServer extends ChangeNotifier {
     if (!_clients.contains(client)) return;
 
     client.ready = true;
-    client.send(proto.Welcome(
-      token: next,
-      hostId: store.hostId,
-      hostName: Platform.localHostname,
-      hostVersion: hostVersion,
-    ));
+    client.send(
+      proto.Welcome(
+        token: next,
+        hostId: store.hostId,
+        hostName: Platform.localHostname,
+        hostVersion: hostVersion,
+      ),
+    );
     _sendState(client);
     log.info('connected', '${device.name} ${client.remoteAddress}');
     onClientConnected?.call(client);
@@ -1264,11 +1286,11 @@ class MouselyServer extends ChangeNotifier {
   // -------------------------------------------------------------------------
 
   proto.HostState get currentState => proto.HostState(
-        volume: volume?.level ?? 0,
-        muted: volume?.muted ?? false,
-        dndEnabled: notifications.silenced,
-        pointerVisible: _pointerVisible,
-      );
+    volume: volume?.level ?? 0,
+    muted: volume?.muted ?? false,
+    dndEnabled: notifications.silenced,
+    pointerVisible: _pointerVisible,
+  );
 
   bool _pointerVisible = false;
 

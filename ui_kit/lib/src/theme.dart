@@ -67,9 +67,8 @@ ThemeData buildMouselyTheme() {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected)
-            ? Colors.white
-            : MColors.textMuted,
+        (s) =>
+            s.contains(WidgetState.selected) ? Colors.white : MColors.textMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected)

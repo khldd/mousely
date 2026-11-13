@@ -39,31 +39,31 @@ class SavedHost {
 
   /// Moves [address] to the front, keeping a short history.
   SavedHost withAddress(String address) => SavedHost(
-        hostId: hostId,
-        hostName: hostName,
-        fingerprint: fingerprint,
-        addresses: [
-          address,
-          ...addresses.where((a) => a != address),
-        ].take(4).toList(),
-        port: port,
-      );
+    hostId: hostId,
+    hostName: hostName,
+    fingerprint: fingerprint,
+    addresses: [
+      address,
+      ...addresses.where((a) => a != address),
+    ].take(4).toList(),
+    port: port,
+  );
 
   SavedHost withName(String name) => SavedHost(
-        hostId: hostId,
-        hostName: name,
-        fingerprint: fingerprint,
-        addresses: addresses,
-        port: port,
-      );
+    hostId: hostId,
+    hostName: name,
+    fingerprint: fingerprint,
+    addresses: addresses,
+    port: port,
+  );
 
   Map<String, dynamic> toJson() => {
-        'hostId': hostId,
-        'hostName': hostName,
-        'fp': fingerprint,
-        'addresses': addresses,
-        'port': port,
-      };
+    'hostId': hostId,
+    'hostName': hostName,
+    'fp': fingerprint,
+    'addresses': addresses,
+    'port': port,
+  };
 
   static SavedHost? tryParse(Map<String, dynamic> j) {
     final id = j['hostId'];
@@ -188,39 +188,39 @@ class AppSettings {
 
   /// What the PC needs to know to make the pointer feel right.
   proto.FeelSettings get feel => proto.FeelSettings(
-        acceleration: acceleration,
-        scrollSpeed: scrollSpeed,
-        naturalScrolling: naturalScrolling,
-      );
+    acceleration: acceleration,
+    scrollSpeed: scrollSpeed,
+    naturalScrolling: naturalScrolling,
+  );
 
   Map<String, dynamic> toJson() => {
-        'v': 2,
-        'haptics': haptics,
-        'keepScreenOn': keepScreenOn,
-        'autoKeyboard': autoKeyboard,
-        'pointerStyle': pointerStyle,
-        'pointerSize': pointerSize,
-        'pointerSpeed': pointerSpeed,
-        'acceleration': acceleration,
-        'scrollSpeed': scrollSpeed,
-        'naturalScrolling': naturalScrolling,
-        'momentum': momentum,
-        'tapToClick': tapToClick,
-        'tapSpeed': tapSpeed.name,
-        'longPressDrag': longPressDrag,
-        'dragLock': dragLock,
-        'threeFingerDrag': threeFingerDrag,
-        'palmRejection': palmRejection.name,
-        'threeHorizontal': threeHorizontal.name,
-        'threeUp': threeUp?.wire,
-        'threeDown': threeDown?.wire,
-        'fourHorizontal': fourHorizontal.name,
-        'fourUp': fourUp?.wire,
-        'fourDown': fourDown?.wire,
-        'fourTap': fourTap?.wire,
-        'edgeSwipe': edgeSwipe,
-        'guideSeen': guideSeen,
-      };
+    'v': 2,
+    'haptics': haptics,
+    'keepScreenOn': keepScreenOn,
+    'autoKeyboard': autoKeyboard,
+    'pointerStyle': pointerStyle,
+    'pointerSize': pointerSize,
+    'pointerSpeed': pointerSpeed,
+    'acceleration': acceleration,
+    'scrollSpeed': scrollSpeed,
+    'naturalScrolling': naturalScrolling,
+    'momentum': momentum,
+    'tapToClick': tapToClick,
+    'tapSpeed': tapSpeed.name,
+    'longPressDrag': longPressDrag,
+    'dragLock': dragLock,
+    'threeFingerDrag': threeFingerDrag,
+    'palmRejection': palmRejection.name,
+    'threeHorizontal': threeHorizontal.name,
+    'threeUp': threeUp?.wire,
+    'threeDown': threeDown?.wire,
+    'fourHorizontal': fourHorizontal.name,
+    'fourUp': fourUp?.wire,
+    'fourDown': fourDown?.wire,
+    'fourTap': fourTap?.wire,
+    'edgeSwipe': edgeSwipe,
+    'guideSeen': guideSeen,
+  };
 
   static T _enum<T extends Enum>(List<T> values, Object? name, T fallback) =>
       values.where((v) => v.name == name).firstOrNull ?? fallback;
@@ -246,7 +246,8 @@ class AppSettings {
       pointerStyle: j['pointerStyle'] as String? ?? 'dot',
       pointerSize: (j['pointerSize'] as num?)?.toDouble() ?? 0.5,
       // Version 1 called this trackpadSensitivity.
-      pointerSpeed: ((j['pointerSpeed'] ?? j['trackpadSensitivity']) as num?)
+      pointerSpeed:
+          ((j['pointerSpeed'] ?? j['trackpadSensitivity']) as num?)
               ?.toDouble() ??
           1.0,
       acceleration: (j['acceleration'] as num?)?.toDouble() ?? 0.35,
@@ -258,14 +259,23 @@ class AppSettings {
       longPressDrag: j['longPressDrag'] as bool? ?? true,
       dragLock: j['dragLock'] as bool? ?? false,
       threeFingerDrag: j['threeFingerDrag'] as bool? ?? false,
-      palmRejection:
-          _enum(PalmRejection.values, j['palmRejection'], PalmRejection.normal),
-      threeHorizontal: _enum(HorizontalSwipe.values, j['threeHorizontal'],
-          HorizontalSwipe.appSwitcher),
+      palmRejection: _enum(
+        PalmRejection.values,
+        j['palmRejection'],
+        PalmRejection.normal,
+      ),
+      threeHorizontal: _enum(
+        HorizontalSwipe.values,
+        j['threeHorizontal'],
+        HorizontalSwipe.appSwitcher,
+      ),
       threeUp: _action(j, 'threeUp', defaults.threeUp),
       threeDown: _action(j, 'threeDown', defaults.threeDown),
-      fourHorizontal: _enum(HorizontalSwipe.values, j['fourHorizontal'],
-          HorizontalSwipe.desktops),
+      fourHorizontal: _enum(
+        HorizontalSwipe.values,
+        j['fourHorizontal'],
+        HorizontalSwipe.desktops,
+      ),
       fourUp: _action(j, 'fourUp', defaults.fourUp),
       fourDown: _action(j, 'fourDown', defaults.fourDown),
       fourTap: _action(j, 'fourTap', defaults.fourTap),
@@ -286,9 +296,7 @@ abstract class SecretStore {
 class KeystoreSecretStore implements SecretStore {
   const KeystoreSecretStore();
 
-  static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(),
-  );
+  static const _storage = FlutterSecureStorage(aOptions: AndroidOptions());
 
   @override
   Future<String?> read(String key) async {
@@ -329,8 +337,14 @@ class MemorySecretStore implements SecretStore {
 
 /// Persists paired hosts, their tokens and settings between launches.
 class Storage {
-  Storage._(this._prefs, this._secrets, this._hosts, this._tokens,
-      this.settings, this.deviceId);
+  Storage._(
+    this._prefs,
+    this._secrets,
+    this._hosts,
+    this._tokens,
+    this.settings,
+    this.deviceId,
+  );
 
   final SharedPreferences _prefs;
   final SecretStore _secrets;
@@ -365,7 +379,9 @@ class Storage {
     final tokens = <String, String>{};
     for (final raw in prefs.getStringList(_hostsKey) ?? const <String>[]) {
       try {
-        final host = SavedHost.tryParse(jsonDecode(raw) as Map<String, dynamic>);
+        final host = SavedHost.tryParse(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
         if (host == null) continue;
         final token = await secretStore.read(_tokenKey(host.hostId));
         // A host whose token is gone (app data partially cleared) cannot
@@ -442,10 +458,9 @@ class Storage {
     }
   }
 
-  Future<void> _writeHosts() => _prefs.setStringList(
-        _hostsKey,
-        [for (final h in _hosts.values) jsonEncode(h.toJson())],
-      );
+  Future<void> _writeHosts() => _prefs.setStringList(_hostsKey, [
+    for (final h in _hosts.values) jsonEncode(h.toJson()),
+  ]);
 
   Future<void> saveSettings() =>
       _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));

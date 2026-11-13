@@ -182,18 +182,14 @@ abstract final class MType {
 /// Shadows, used only for floating things.
 abstract final class MElevation {
   static const floating = [
-    BoxShadow(
-      color: Color(0x66000000),
-      blurRadius: 24,
-      offset: Offset(0, 10),
-    ),
+    BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 10)),
   ];
 
   static List<BoxShadow> glow(Color color, {double strength = 0.35}) => [
-        BoxShadow(
-          color: color.withValues(alpha: strength),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
-        ),
-      ];
+    BoxShadow(
+      color: color.withValues(alpha: strength),
+      blurRadius: 24,
+      offset: const Offset(0, 8),
+    ),
+  ];
 }

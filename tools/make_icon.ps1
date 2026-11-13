@@ -12,7 +12,7 @@
 
 Add-Type -AssemblyName System.Drawing
 
-$outDir = "C:\Users\KHLD-WLH\Desktop\mymousely\app_android\assets\icon"
+$outDir = Join-Path (Split-Path -Parent $PSScriptRoot) "app_android\assets\icon"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 $size = 1024

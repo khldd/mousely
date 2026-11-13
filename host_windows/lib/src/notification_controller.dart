@@ -25,6 +25,7 @@ class NotificationController {
   }
 
   final File? stateFile;
+
   /// `Settings > System > Notifications > Notifications from apps and other
   /// senders`.
   static const _pushPath =
@@ -68,10 +69,9 @@ class NotificationController {
     try {
       if (_silenced) {
         file.parent.createSync(recursive: true);
-        file.writeAsStringSync(jsonEncode({
-          'push': _originalPush,
-          'settings': _originalSettings,
-        }));
+        file.writeAsStringSync(
+          jsonEncode({'push': _originalPush, 'settings': _originalSettings}),
+        );
       } else if (file.existsSync()) {
         file.deleteSync();
       }
@@ -115,29 +115,29 @@ class NotificationController {
   }
 
   static int? _readDword(String path, String name) => using((arena) {
-        final key = arena<Pointer>();
-        final opened = RegOpenKeyEx(
-          HKEY_CURRENT_USER,
-          PCWSTR(path.toNativeUtf16(allocator: arena)),
-          0,
-          KEY_QUERY_VALUE,
-          key,
-        );
-        if (opened != ERROR_SUCCESS) return null;
+    final key = arena<Pointer>();
+    final opened = RegOpenKeyEx(
+      HKEY_CURRENT_USER,
+      PCWSTR(path.toNativeUtf16(allocator: arena)),
+      0,
+      KEY_QUERY_VALUE,
+      key,
+    );
+    if (opened != ERROR_SUCCESS) return null;
 
-        final data = arena<Uint32>();
-        final size = arena<Uint32>()..value = sizeOf<Uint32>();
-        final queried = RegQueryValueEx(
-          HKEY(key.value),
-          PCWSTR(name.toNativeUtf16(allocator: arena)),
-          nullptr,
-          data.cast<Uint8>(),
-          size,
-        );
-        RegCloseKey(HKEY(key.value));
+    final data = arena<Uint32>();
+    final size = arena<Uint32>()..value = sizeOf<Uint32>();
+    final queried = RegQueryValueEx(
+      HKEY(key.value),
+      PCWSTR(name.toNativeUtf16(allocator: arena)),
+      nullptr,
+      data.cast<Uint8>(),
+      size,
+    );
+    RegCloseKey(HKEY(key.value));
 
-        return queried == ERROR_SUCCESS ? data.value : null;
-      });
+    return queried == ERROR_SUCCESS ? data.value : null;
+  });
 
   static bool _writeDword(String path, String name, int value) =>
       using((arena) {

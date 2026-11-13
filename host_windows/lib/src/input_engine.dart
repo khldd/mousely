@@ -90,9 +90,9 @@ class InputEngine {
     this.scrollSpeed = 1.0,
     this.naturalScrolling = true,
   }) : curve = PointerCurve(
-          sensitivity: sensitivity,
-          acceleration: acceleration,
-        );
+         sensitivity: sensitivity,
+         acceleration: acceleration,
+       );
 
   final PointerCurve curve;
 
@@ -250,11 +250,11 @@ class InputEngine {
 
   /// Bounds of the whole virtual desktop, in physical pixels.
   ({int left, int top, int width, int height}) get virtualScreen => (
-        left: GetSystemMetrics(SM_XVIRTUALSCREEN),
-        top: GetSystemMetrics(SM_YVIRTUALSCREEN),
-        width: GetSystemMetrics(SM_CXVIRTUALSCREEN),
-        height: GetSystemMetrics(SM_CYVIRTUALSCREEN),
-      );
+    left: GetSystemMetrics(SM_XVIRTUALSCREEN),
+    top: GetSystemMetrics(SM_YVIRTUALSCREEN),
+    width: GetSystemMetrics(SM_CXVIRTUALSCREEN),
+    height: GetSystemMetrics(SM_CYVIRTUALSCREEN),
+  );
 
   // -------------------------------------------------------------------------
   // Buttons
@@ -326,11 +326,9 @@ class InputEngine {
     // reveals what was on the left, exactly as on the phone itself.
     final direction = naturalScrolling ? 1 : -1;
 
-    final stepY =
-        _scrollY.step(dy * scrollSpeed * direction * _wheelPerPixel);
+    final stepY = _scrollY.step(dy * scrollSpeed * direction * _wheelPerPixel);
     // Windows' horizontal wheel runs the opposite way to its vertical one.
-    final stepX =
-        _scrollX.step(-dx * scrollSpeed * direction * _wheelPerPixel);
+    final stepX = _scrollX.step(-dx * scrollSpeed * direction * _wheelPerPixel);
 
     if (stepY != 0) _mouse(mouseData: stepY, flags: MOUSEEVENTF_WHEEL);
     if (stepX != 0) _mouse(mouseData: stepX, flags: MOUSEEVENTF_HWHEEL);

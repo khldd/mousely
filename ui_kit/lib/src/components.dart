@@ -43,37 +43,37 @@ class _MPressableState extends State<MPressable> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        enabled: _active,
-        label: widget.semanticLabel,
-        // A labelled control speaks for itself rather than also reading out
-        // the text inside it.
-        excludeSemantics: widget.semanticLabel != null,
-        onTap: _active ? widget.onTap : null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: _active ? (_) => _set(true) : null,
-          onTapUp: _active ? (_) => _set(false) : null,
-          onTapCancel: () => _set(false),
-          onLongPress: widget.onLongPress,
-          onTap: _active
-              ? () {
-                  if (widget.haptic) HapticFeedback.selectionClick();
-                  widget.onTap!();
-                }
-              : null,
-          child: AnimatedScale(
-            scale: _pressed ? widget.pressedScale : 1,
-            duration: MMotion.fast,
-            curve: MMotion.standard,
-            child: AnimatedOpacity(
-              opacity: widget.enabled ? 1 : 0.45,
-              duration: MMotion.medium,
-              child: widget.child,
-            ),
-          ),
+    button: true,
+    enabled: _active,
+    label: widget.semanticLabel,
+    // A labelled control speaks for itself rather than also reading out
+    // the text inside it.
+    excludeSemantics: widget.semanticLabel != null,
+    onTap: _active ? widget.onTap : null,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: _active ? (_) => _set(true) : null,
+      onTapUp: _active ? (_) => _set(false) : null,
+      onTapCancel: () => _set(false),
+      onLongPress: widget.onLongPress,
+      onTap: _active
+          ? () {
+              if (widget.haptic) HapticFeedback.selectionClick();
+              widget.onTap!();
+            }
+          : null,
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1,
+        duration: MMotion.fast,
+        curve: MMotion.standard,
+        child: AnimatedOpacity(
+          opacity: widget.enabled ? 1 : 0.45,
+          duration: MMotion.medium,
+          child: widget.child,
         ),
-      );
+      ),
+    ),
+  );
 }
 
 enum MButtonKind { primary, secondary, ghost, danger }
@@ -102,20 +102,36 @@ class MButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (Color? fill, Gradient? gradient, Color fg, Color border) =
-        switch (kind) {
-      MButtonKind.primary =>
-        (null, MColors.brandGradient, Colors.white, Colors.transparent),
-      MButtonKind.secondary =>
-        (MColors.surface, null, MColors.textPrimary, MColors.border),
-      MButtonKind.ghost =>
-        (Colors.transparent, null, MColors.textSecondary, Colors.transparent),
+    final (
+      Color? fill,
+      Gradient? gradient,
+      Color fg,
+      Color border,
+    ) = switch (kind) {
+      MButtonKind.primary => (
+        null,
+        MColors.brandGradient,
+        Colors.white,
+        Colors.transparent,
+      ),
+      MButtonKind.secondary => (
+        MColors.surface,
+        null,
+        MColors.textPrimary,
+        MColors.border,
+      ),
+      MButtonKind.ghost => (
+        Colors.transparent,
+        null,
+        MColors.textSecondary,
+        Colors.transparent,
+      ),
       MButtonKind.danger => (
-          MColors.bad.withValues(alpha: 0.12),
-          null,
-          MColors.bad,
-          MColors.bad.withValues(alpha: 0.35),
-        ),
+        MColors.bad.withValues(alpha: 0.12),
+        null,
+        MColors.bad,
+        MColors.bad.withValues(alpha: 0.35),
+      ),
     };
 
     final content = Row(
@@ -172,20 +188,24 @@ class MSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-            MSpace.xs, MSpace.xs, MSpace.xs, MSpace.sm),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(text.toUpperCase(), style: MType.label),
-              ),
-            ),
-            ?trailing,
-          ],
+    padding: const EdgeInsets.fromLTRB(
+      MSpace.xs,
+      MSpace.xs,
+      MSpace.xs,
+      MSpace.sm,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(text.toUpperCase(), style: MType.label),
+          ),
         ),
-      );
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// A grouped panel. Rows inside are separated by hairlines automatically when
@@ -332,8 +352,11 @@ class MTile extends StatelessWidget {
             const SizedBox(width: MSpace.md),
             trailing!,
           ] else if (onTap != null)
-            const Icon(Icons.chevron_right_rounded,
-                color: MColors.textMuted, size: 22),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: MColors.textMuted,
+              size: 22,
+            ),
         ],
       ),
     );
@@ -364,17 +387,17 @@ class MSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-        child: MTile(
-          title: title,
-          subtitle: subtitle,
-          icon: icon,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onChanged(!value);
-          },
-          trailing: Switch(value: value, onChanged: onChanged),
-        ),
-      );
+    child: MTile(
+      title: title,
+      subtitle: subtitle,
+      icon: icon,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onChanged(!value);
+      },
+      trailing: Switch(value: value, onChanged: onChanged),
+    ),
+  );
 }
 
 /// A labelled slider with a human-readable value.
@@ -409,36 +432,40 @@ class MSliderTile extends StatefulWidget {
 class _MSliderTileState extends State<MSliderTile> {
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-            MSpace.lg, MSpace.md, MSpace.lg, MSpace.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    padding: const EdgeInsets.fromLTRB(
+      MSpace.lg,
+      MSpace.md,
+      MSpace.lg,
+      MSpace.xs,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(child: Text(widget.title, style: MType.bodyStrong)),
-                Text(widget.format(widget.value), style: MType.numeric),
-              ],
-            ),
-            if (widget.subtitle != null)
-              Text(widget.subtitle!, style: MType.caption),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
-              ),
-              child: Slider(
-                value: widget.value.clamp(widget.min, widget.max),
-                min: widget.min,
-                max: widget.max,
-                divisions: widget.divisions,
-                semanticFormatterCallback: widget.format,
-                onChanged: widget.onChanged,
-                onChangeEnd: widget.onChangeEnd,
-              ),
-            ),
+            Expanded(child: Text(widget.title, style: MType.bodyStrong)),
+            Text(widget.format(widget.value), style: MType.numeric),
           ],
         ),
-      );
+        if (widget.subtitle != null)
+          Text(widget.subtitle!, style: MType.caption),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+          ),
+          child: Slider(
+            value: widget.value.clamp(widget.min, widget.max),
+            min: widget.min,
+            max: widget.max,
+            divisions: widget.divisions,
+            semanticFormatterCallback: widget.format,
+            onChanged: widget.onChanged,
+            onChangeEnd: widget.onChangeEnd,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// One option in a [MChoiceTile] or [showMChoiceSheet].
@@ -489,8 +516,11 @@ class MChoiceTile<T> extends StatelessWidget {
               style: MType.body.copyWith(color: MColors.accent),
             ),
           ),
-          const Icon(Icons.unfold_more_rounded,
-              size: 18, color: MColors.textMuted),
+          const Icon(
+            Icons.unfold_more_rounded,
+            size: 18,
+            color: MColors.textMuted,
+          ),
         ],
       ),
       onTap: () async {
@@ -512,43 +542,45 @@ Future<MChoice<T>?> showMChoiceSheet<T>(
   required String title,
   required List<MChoice<T>> choices,
   T? selected,
-}) =>
-    showModalBottomSheet<MChoice<T>>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(0, 0, 0, MSpace.lg),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    MSpace.xl, 0, MSpace.xl, MSpace.md),
-                child: Text(title, style: MType.headline),
-              ),
-              for (final choice in choices)
-                MTile(
-                  title: choice.label,
-                  subtitle: choice.subtitle,
-                  icon: choice.icon,
-                  iconColor: choice.value == selected ? MColors.accent : null,
-                  trailing: AnimatedOpacity(
-                    opacity: choice.value == selected ? 1 : 0,
-                    duration: MMotion.fast,
-                    child: const Icon(Icons.check_rounded,
-                        color: MColors.accent),
-                  ),
-                  onTap: () => Navigator.of(context).pop(choice),
-                ),
-            ],
-          ),
-        ),
+}) => showModalBottomSheet<MChoice<T>>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
       ),
-    );
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(0, 0, 0, MSpace.lg),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              MSpace.xl,
+              0,
+              MSpace.xl,
+              MSpace.md,
+            ),
+            child: Text(title, style: MType.headline),
+          ),
+          for (final choice in choices)
+            MTile(
+              title: choice.label,
+              subtitle: choice.subtitle,
+              icon: choice.icon,
+              iconColor: choice.value == selected ? MColors.accent : null,
+              trailing: AnimatedOpacity(
+                opacity: choice.value == selected ? 1 : 0,
+                duration: MMotion.fast,
+                child: const Icon(Icons.check_rounded, color: MColors.accent),
+              ),
+              onTap: () => Navigator.of(context).pop(choice),
+            ),
+        ],
+      ),
+    ),
+  ),
+);
 
 /// A pill-shaped segmented control whose highlight slides between options.
 class MSegmented<T> extends StatelessWidget {
@@ -688,8 +720,8 @@ class _MStatusDotState extends State<MStatusDot>
   }
 
   @override
-  void didUpdateWidget(MStatusDot old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(MStatusDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
     if (widget.pulse && !_controller.isAnimating) {
       _controller.repeat();
     } else if (!widget.pulse && _controller.isAnimating) {
@@ -793,7 +825,8 @@ class MBanner extends StatelessWidget {
       MBannerKind.error => MColors.bad,
       MBannerKind.success => MColors.good,
     };
-    final glyph = icon ??
+    final glyph =
+        icon ??
         switch (kind) {
           MBannerKind.info => Icons.info_outline_rounded,
           MBannerKind.warning => Icons.warning_amber_rounded,
@@ -805,7 +838,11 @@ class MBanner extends StatelessWidget {
       liveRegion: true,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
-            MSpace.lg, MSpace.md, MSpace.md, MSpace.md),
+          MSpace.lg,
+          MSpace.md,
+          MSpace.md,
+          MSpace.md,
+        ),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.09),
           borderRadius: MRadius.medium,
@@ -824,7 +861,9 @@ class MBanner extends StatelessWidget {
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: color),
+                            strokeWidth: 2,
+                            color: color,
+                          ),
                         )
                       : Icon(glyph, size: 19, color: color),
                 ),
@@ -863,18 +902,17 @@ class MBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            gradient: MColors.brandGradient,
-            borderRadius: BorderRadius.circular(size * 0.29),
-            boxShadow: MElevation.glow(MColors.accent),
-          ),
-          child: Icon(Icons.mouse_rounded,
-              size: size * 0.5, color: Colors.white),
-        ),
-      );
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: MColors.brandGradient,
+        borderRadius: BorderRadius.circular(size * 0.29),
+        boxShadow: MElevation.glow(MColors.accent),
+      ),
+      child: Icon(Icons.mouse_rounded, size: size * 0.5, color: Colors.white),
+    ),
+  );
 }
 
 /// An empty or waiting state: icon, title, explanation.
@@ -894,22 +932,25 @@ class MEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: MSpace.xxl,
-          horizontal: MSpace.xl,
-        ),
-        child: Column(
-          children: [
-            leading ??
-                Icon(icon ?? Icons.inbox_outlined,
-                    size: 30, color: MColors.textMuted),
-            const SizedBox(height: MSpace.md),
-            Text(title, style: MType.title, textAlign: TextAlign.center),
-            const SizedBox(height: MSpace.xs),
-            Text(message, style: MType.caption, textAlign: TextAlign.center),
-          ],
-        ),
-      );
+    padding: const EdgeInsets.symmetric(
+      vertical: MSpace.xxl,
+      horizontal: MSpace.xl,
+    ),
+    child: Column(
+      children: [
+        leading ??
+            Icon(
+              icon ?? Icons.inbox_outlined,
+              size: 30,
+              color: MColors.textMuted,
+            ),
+        const SizedBox(height: MSpace.md),
+        Text(title, style: MType.title, textAlign: TextAlign.center),
+        const SizedBox(height: MSpace.xs),
+        Text(message, style: MType.caption, textAlign: TextAlign.center),
+      ],
+    ),
+  );
 }
 
 /// A confirmation dialog in the app's style. Resolves true when confirmed.
@@ -925,8 +966,12 @@ Future<bool> showMConfirm(
     builder: (context) => AlertDialog(
       title: Text(title),
       content: Text(message),
-      actionsPadding:
-          const EdgeInsets.fromLTRB(MSpace.lg, 0, MSpace.lg, MSpace.lg),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        MSpace.lg,
+        0,
+        MSpace.lg,
+        MSpace.lg,
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),

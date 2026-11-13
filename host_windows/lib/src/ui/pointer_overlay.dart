@@ -67,15 +67,15 @@ class _PointerOverlayState extends State<PointerOverlay>
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-        child: CustomPaint(
-          painter: _PointerPainter(
-            cursor: _cursor,
-            style: widget.style,
-            radius: _radiusFor(widget.style),
-          ),
-          size: Size.infinite,
-        ),
-      );
+    child: CustomPaint(
+      painter: _PointerPainter(
+        cursor: _cursor,
+        style: widget.style,
+        radius: _radiusFor(widget.style),
+      ),
+      size: Size.infinite,
+    ),
+  );
 
   double _radiusFor(proto.PointerStyle style) {
     final t = widget.size.clamp(0.0, 1.0);

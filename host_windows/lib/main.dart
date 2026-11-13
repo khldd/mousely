@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
 
 import 'src/audit_log.dart';
+import 'src/autostart.dart';
 import 'src/input_engine.dart';
 import 'src/native_shell.dart';
 import 'src/net_interfaces.dart';
@@ -19,8 +20,17 @@ import 'src/ui/theme.dart';
 import 'src/volume_controller.dart';
 import 'src/window_control.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Run by the uninstaller: undo anything Mousely changed on this account,
+  // then leave without showing a window.
+  if (args.contains('--uninstall')) {
+    final store = await PairingStore.load();
+    NotificationController(stateFile: _quietModeFile(store)).restore();
+    Autostart.set(false);
+    exit(0);
+  }
 
   final store = await PairingStore.load();
   final settings = store.settings;
@@ -33,9 +43,7 @@ Future<void> main() async {
   );
 
   final notifications = NotificationController(
-    stateFile: File(
-      '${store.directory.path}${Platform.pathSeparator}quiet-mode.json',
-    ),
+    stateFile: _quietModeFile(store),
   );
   final shell = NativeShell();
   final log = AuditLog.inDirectory(store.directory);
@@ -54,13 +62,18 @@ Future<void> main() async {
 
   await server.start();
 
-  runApp(MouselyHostApp(
-    server: server,
-    input: input,
-    notifications: notifications,
-    shell: shell,
-  ));
+  runApp(
+    MouselyHostApp(
+      server: server,
+      input: input,
+      notifications: notifications,
+      shell: shell,
+    ),
+  );
 }
+
+File _quietModeFile(PairingStore store) =>
+    File('${store.directory.path}${Platform.pathSeparator}quiet-mode.json');
 
 class MouselyHostApp extends StatelessWidget {
   const MouselyHostApp({
@@ -78,16 +91,16 @@ class MouselyHostApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Mousely Host',
-        debugShowCheckedModeBanner: false,
-        theme: MouselyTheme.dark,
-        home: HostShell(
-          server: server,
-          input: input,
-          notifications: notifications,
-          shell: shell,
-        ),
-      );
+    title: 'Mousely Host',
+    debugShowCheckedModeBanner: false,
+    theme: MouselyTheme.dark,
+    home: HostShell(
+      server: server,
+      input: input,
+      notifications: notifications,
+      shell: shell,
+    ),
+  );
 }
 
 /// Switches the single application window between two jobs: the control panel
@@ -174,19 +187,21 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
     final tooltip = server.paused
         ? 'Mousely Host — paused'
         : clients.isEmpty
-            ? 'Mousely Host — waiting for a phone'
-            : 'Mousely Host — ${clients.map((c) => c.deviceName).join(', ')} '
-                'in control';
+        ? 'Mousely Host — waiting for a phone'
+        : 'Mousely Host — ${clients.map((c) => c.deviceName).join(', ')} '
+              'in control';
     if (tooltip == _lastTooltip) return;
     _lastTooltip = tooltip;
     unawaited(widget.shell.setTray(tooltip: tooltip, paused: server.paused));
   }
 
   void _onClientConnected(ConnectedClient client) {
-    unawaited(widget.shell.notify(
-      '${client.deviceName} connected',
-      'It can now control this PC. Ctrl+Alt+Shift+M disconnects it instantly.',
-    ));
+    unawaited(
+      widget.shell.notify(
+        '${client.deviceName} connected',
+        'It can now control this PC. Ctrl+Alt+Shift+M disconnects it instantly.',
+      ),
+    );
   }
 
   void _onApprovalNeeded(PairApproval approval) {
@@ -199,10 +214,12 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
     await server.setPaused(true);
     _leaveOverlayIfNeeded();
     unawaited(widget.shell.show());
-    unawaited(widget.shell.notify(
-      'Mousely paused',
-      'All phones were disconnected. Resume from the tray or the window.',
-    ));
+    unawaited(
+      widget.shell.notify(
+        'Mousely paused',
+        'All phones were disconnected. Resume from the tray or the window.',
+      ),
+    );
   }
 
   Future<void> _quit() async {
@@ -225,11 +242,7 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
   /// runs on the first frame.
   WindowControl? get _windowControl => _window ??= WindowControl.find();
 
-  void _onPointerChanged(
-    bool visible,
-    proto.PointerStyle style,
-    double size,
-  ) {
+  void _onPointerChanged(bool visible, proto.PointerStyle style, double size) {
     setState(() {
       _pointerStyle = style;
       _pointerSize = size;
@@ -272,8 +285,8 @@ class _HostShellState extends State<HostShell> with WidgetsBindingObserver {
   /// The spotlight dims the whole desktop, so it needs the window itself to be
   /// translucent. The dot and ring want a crisp mark over a fully invisible
   /// background.
-  void _applyLayerFor(proto.PointerStyle style) => _windowControl
-      ?.enableTransparency(
+  void _applyLayerFor(proto.PointerStyle style) =>
+      _windowControl?.enableTransparency(
         alpha: style == proto.PointerStyle.spotlight ? 165 : 255,
       );
 

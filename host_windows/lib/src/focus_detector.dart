@@ -46,7 +46,11 @@ class FocusDetector {
 
   static Future<FocusDetector> create() async {
     final receive = ReceivePort();
-    await Isolate.spawn(_workerMain, receive.sendPort, debugName: 'mousely-uia');
+    await Isolate.spawn(
+      _workerMain,
+      receive.sendPort,
+      debugName: 'mousely-uia',
+    );
 
     final stream = receive.asBroadcastStream();
     final worker = await stream.first as SendPort;
@@ -98,37 +102,37 @@ class FocusDetector {
 
 /// Reads the foreground thread's caret. Cheap, and safe to call inline.
 bool hasBlinkingCaret() => using((arena) {
-      final foreground = GetForegroundWindow();
-      if (foreground.address == 0) return false;
+  final foreground = GetForegroundWindow();
+  if (foreground.address == 0) return false;
 
-      final threadId = GetWindowThreadProcessId(foreground, nullptr);
-      if (threadId == 0) return false;
+  final threadId = GetWindowThreadProcessId(foreground, nullptr);
+  if (threadId == 0) return false;
 
-      final info = arena<GUITHREADINFO>();
-      info.ref.cbSize = sizeOf<GUITHREADINFO>();
+  final info = arena<GUITHREADINFO>();
+  info.ref.cbSize = sizeOf<GUITHREADINFO>();
 
-      if (!GetGUIThreadInfo(threadId, info).value) return false;
+  if (!GetGUIThreadInfo(threadId, info).value) return false;
 
-      // A menu is open, or the window is being dragged or resized. Focus is
-      // parked wherever it was, so whatever the caret says is stale.
-      final flags = info.ref.flags;
-      if (flags.has(GUI_INMENUMODE) ||
-          flags.has(GUI_POPUPMENUMODE) ||
-          flags.has(GUI_SYSTEMMENUMODE) ||
-          flags.has(GUI_INMOVESIZE)) {
-        return false;
-      }
+  // A menu is open, or the window is being dragged or resized. Focus is
+  // parked wherever it was, so whatever the caret says is stale.
+  final flags = info.ref.flags;
+  if (flags.has(GUI_INMENUMODE) ||
+      flags.has(GUI_POPUPMENUMODE) ||
+      flags.has(GUI_SYSTEMMENUMODE) ||
+      flags.has(GUI_INMOVESIZE)) {
+    return false;
+  }
 
-      if (info.ref.hwndCaret.address == 0) return false;
+  if (info.ref.hwndCaret.address == 0) return false;
 
-      // Existing is not the same as showing. Applications create their caret
-      // when the window activates and destroy it when it deactivates, so it
-      // outlives the field that owns it: click Notepad's text and then its
-      // toolbar, and `hwndCaret` still points at the editor. Only the blink
-      // flag tracks whether the caret is on screen right now, which is the
-      // question actually being asked.
-      return flags.has(GUI_CARETBLINKING);
-    });
+  // Existing is not the same as showing. Applications create their caret
+  // when the window activates and destroy it when it deactivates, so it
+  // outlives the field that owns it: click Notepad's text and then its
+  // toolbar, and `hwndCaret` still points at the editor. Only the blink
+  // flag tracks whether the caret is on screen right now, which is the
+  // question actually being asked.
+  return flags.has(GUI_CARETBLINKING);
+});
 
 // ---------------------------------------------------------------------------
 // Worker isolate

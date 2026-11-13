@@ -15,11 +15,11 @@ enum MouseButton {
   final String wire;
 
   static MouseButton fromWire(String w) => switch (w) {
-        'l' => MouseButton.left,
-        'r' => MouseButton.right,
-        'm' => MouseButton.middle,
-        _ => throw ProtocolError('unknown mouse button "$w"'),
-      };
+    'l' => MouseButton.left,
+    'r' => MouseButton.right,
+    'm' => MouseButton.middle,
+    _ => throw ProtocolError('unknown mouse button "$w"'),
+  };
 }
 
 /// Presentation navigation and screen-blanking actions.
@@ -45,9 +45,9 @@ enum SlideAction {
   final String wire;
 
   static SlideAction fromWire(String w) => SlideAction.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown slide action "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown slide action "$w"'),
+  );
 }
 
 /// System volume actions.
@@ -63,9 +63,9 @@ enum VolumeAction {
   final String wire;
 
   static VolumeAction fromWire(String w) => VolumeAction.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown volume action "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown volume action "$w"'),
+  );
 }
 
 /// Media transport actions, delivered as virtual media keys.
@@ -79,9 +79,9 @@ enum MediaAction {
   final String wire;
 
   static MediaAction fromWire(String w) => MediaAction.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown media action "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown media action "$w"'),
+  );
 }
 
 /// Visual style for the on-screen digital pointer.
@@ -99,9 +99,9 @@ enum PointerStyle {
   final String wire;
 
   static PointerStyle fromWire(String w) => PointerStyle.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown pointer style "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown pointer style "$w"'),
+  );
 }
 
 /// Non-printable keys the app can ask the host to press.
@@ -129,9 +129,9 @@ enum SpecialKey {
   final String wire;
 
   static SpecialKey fromWire(String w) => SpecialKey.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown special key "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown special key "$w"'),
+  );
 }
 
 /// System actions a multi-finger gesture can trigger.
@@ -182,9 +182,9 @@ enum GestureAction {
   final String wire;
 
   static GestureAction fromWire(String w) => GestureAction.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown gesture "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown gesture "$w"'),
+  );
 }
 
 /// Why a pairing attempt was rejected.
@@ -204,9 +204,9 @@ enum PairFailure {
   final String wire;
 
   static PairFailure fromWire(String w) => PairFailure.values.firstWhere(
-        (v) => v.wire == w,
-        orElse: () => throw ProtocolError('unknown pair failure "$w"'),
-      );
+    (v) => v.wire == w,
+    orElse: () => throw ProtocolError('unknown pair failure "$w"'),
+  );
 }
 
 /// Thrown when a frame cannot be understood. Callers should treat this as a

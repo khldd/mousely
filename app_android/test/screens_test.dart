@@ -40,14 +40,16 @@ void main() {
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      theme: buildMouselyTheme(),
-      home: MediaQuery.withClampedTextScaling(
-        minScaleFactor: scale,
-        maxScaleFactor: scale,
-        child: screen,
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildMouselyTheme(),
+        home: MediaQuery.withClampedTextScaling(
+          minScaleFactor: scale,
+          maxScaleFactor: scale,
+          child: screen,
+        ),
       ),
-    ));
+    );
     await tester.pump(const Duration(milliseconds: 400));
   }
 
@@ -115,11 +117,7 @@ void main() {
     var changes = 0;
     await pump(
       tester,
-      SettingsScreen(
-        link: link,
-        storage: storage,
-        onChanged: () => changes++,
-      ),
+      SettingsScreen(link: link, storage: storage, onChanged: () => changes++),
       const Size(360, 760),
       1,
     );

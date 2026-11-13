@@ -76,8 +76,9 @@ void main() {
   Future<int> refusal(String path, {Map<String, dynamic>? headers}) async {
     final client = pinned();
     try {
-      final request =
-          await client.getUrl(Uri.parse('https://127.0.0.1:$port$path'));
+      final request = await client.getUrl(
+        Uri.parse('https://127.0.0.1:$port$path'),
+      );
       request.headers
         ..set('Connection', 'Upgrade')
         ..set('Upgrade', 'websocket')
@@ -103,12 +104,16 @@ void main() {
   Future<String> pairByQr({String deviceId = 'device-0001'}) async {
     final window = server.openPairing();
     final (socket, frames) = await open(proto.pairingPath);
-    socket.add(proto.Codec.encodeClient(proto.PairRequest(
-      deviceName: 'Test phone',
-      platform: 'android',
-      deviceId: deviceId,
-      secret: window.secret,
-    )));
+    socket.add(
+      proto.Codec.encodeClient(
+        proto.PairRequest(
+          deviceName: 'Test phone',
+          platform: 'android',
+          deviceId: deviceId,
+          secret: window.secret,
+        ),
+      ),
+    );
     final welcome = await frames.next as proto.Welcome;
     return welcome.token;
   }
@@ -119,11 +124,15 @@ void main() {
       proto.controlPath,
       headers: {'Authorization': 'Bearer $token'},
     );
-    socket.add(proto.Codec.encodeClient(const proto.Hello(
-      deviceName: 'Test phone',
-      platform: 'android',
-      deviceId: 'device-0001',
-    )));
+    socket.add(
+      proto.Codec.encodeClient(
+        const proto.Hello(
+          deviceName: 'Test phone',
+          platform: 'android',
+          deviceId: 'device-0001',
+        ),
+      ),
+    );
     final welcome = await frames.next as proto.Welcome;
     expect(await frames.next, isA<proto.HostState>());
     return (socket, frames, welcome.token);
@@ -138,23 +147,26 @@ void main() {
 
     test('plain, unencrypted connections get nowhere', () async {
       await expectLater(
-        WebSocket.connect('ws://127.0.0.1:$port${proto.controlPath}')
-            .timeout(const Duration(seconds: 5)),
+        WebSocket.connect(
+          'ws://127.0.0.1:$port${proto.controlPath}',
+        ).timeout(const Duration(seconds: 5)),
         throwsA(anything),
       );
     });
 
-    test('a phone pinned to a different certificate will not connect',
-        () async {
-      final impostor = TlsIdentity.generate();
-      await expectLater(
-        WebSocket.connect(
-          'wss://127.0.0.1:$port${proto.controlPath}',
-          customClient: pinned(impostor.fingerprint),
-        ),
-        throwsA(isA<HandshakeException>()),
-      );
-    });
+    test(
+      'a phone pinned to a different certificate will not connect',
+      () async {
+        final impostor = TlsIdentity.generate();
+        await expectLater(
+          WebSocket.connect(
+            'wss://127.0.0.1:$port${proto.controlPath}',
+            customClient: pinned(impostor.fingerprint),
+          ),
+          throwsA(isA<HandshakeException>()),
+        );
+      },
+    );
   });
 
   group('strangers', () {
@@ -191,10 +203,13 @@ void main() {
     test('unknown paths reveal nothing about the app', () async {
       final client = pinned();
       addTearDown(client.close);
-      final request =
-          await client.getUrl(Uri.parse('https://127.0.0.1:$port/'));
+      final request = await client.getUrl(
+        Uri.parse('https://127.0.0.1:$port/'),
+      );
       final response = await request.close();
-      final body = await response.transform(const SystemEncoding().decoder).join();
+      final body = await response
+          .transform(const SystemEncoding().decoder)
+          .join();
       expect(response.statusCode, HttpStatus.notFound);
       expect(body, isEmpty);
     });
@@ -222,12 +237,16 @@ void main() {
     test('a wrong secret burns one of the shared attempts', () async {
       final window = server.openPairing();
       final (socket, frames) = await open(proto.pairingPath);
-      socket.add(proto.Codec.encodeClient(const proto.PairRequest(
-        deviceName: 'Impostor',
-        platform: 'android',
-        deviceId: 'device-9999',
-        secret: 'not-the-secret-at-all',
-      )));
+      socket.add(
+        proto.Codec.encodeClient(
+          const proto.PairRequest(
+            deviceName: 'Impostor',
+            platform: 'android',
+            deviceId: 'device-9999',
+            secret: 'not-the-secret-at-all',
+          ),
+        ),
+      );
       final failure = await frames.next as proto.PairFailed;
       expect(failure.reason, proto.PairFailure.wrongPin);
       expect(failure.attemptsLeft, MouselyServer.pairingAttempts - 1);
@@ -241,12 +260,16 @@ void main() {
       // Each guess arrives on its own fresh connection.
       for (var i = 0; i < MouselyServer.pairingAttempts; i++) {
         final (socket, frames) = await open(proto.pairingPath);
-        socket.add(proto.Codec.encodeClient(proto.PairRequest(
-          deviceName: 'Guesser',
-          platform: 'android',
-          deviceId: 'device-9999',
-          pin: '00000$i',
-        )));
+        socket.add(
+          proto.Codec.encodeClient(
+            proto.PairRequest(
+              deviceName: 'Guesser',
+              platform: 'android',
+              deviceId: 'device-9999',
+              pin: '00000$i',
+            ),
+          ),
+        );
         final reply = await frames.next;
         await socket.close();
         if (reply is proto.PairFailed &&
@@ -270,12 +293,16 @@ void main() {
       );
 
       final (socket, frames) = await open(proto.pairingPath);
-      socket.add(proto.Codec.encodeClient(proto.PairRequest(
-        deviceName: phone.deviceName,
-        platform: phone.platform,
-        deviceId: phone.deviceId,
-        pin: window.pin,
-      )));
+      socket.add(
+        proto.Codec.encodeClient(
+          proto.PairRequest(
+            deviceName: phone.deviceName,
+            platform: phone.platform,
+            deviceId: phone.deviceId,
+            pin: window.pin,
+          ),
+        ),
+      );
 
       expect(await frames.next, isA<proto.PairPending>());
       expect(server.store.devices, isEmpty, reason: 'not until approved');
@@ -289,12 +316,16 @@ void main() {
     test('denying on the PC pairs nothing and closes the window', () async {
       final window = server.openPairing();
       final (socket, frames) = await open(proto.pairingPath);
-      socket.add(proto.Codec.encodeClient(proto.PairRequest(
-        deviceName: phone.deviceName,
-        platform: phone.platform,
-        deviceId: phone.deviceId,
-        pin: window.pin,
-      )));
+      socket.add(
+        proto.Codec.encodeClient(
+          proto.PairRequest(
+            deviceName: phone.deviceName,
+            platform: phone.platform,
+            deviceId: phone.deviceId,
+            pin: window.pin,
+          ),
+        ),
+      );
       await frames.next;
 
       server.denyPairing();
@@ -312,27 +343,32 @@ void main() {
       expect(server.store.deviceForToken(second), isNotNull);
     });
 
-    test('device names cannot smuggle control characters onto the screen',
-        () async {
-      final window = server.openPairing();
-      final (socket, frames) = await open(proto.pairingPath);
-      socket.add(proto.Codec.encodeClient(proto.PairRequest(
-        deviceName: 'Nice\u202Ephone\n${'x' * 200}',
-        platform: 'android',
-        deviceId: 'device-0002',
-        secret: window.secret,
-      )));
-      await frames.next;
-      final name = server.store.devices.single.name;
-      expect(name.length, lessThanOrEqualTo(40));
-      expect(name, isNot(contains('\n')));
-      expect(name, isNot(contains('\u202E')));
-    });
+    test(
+      'device names cannot smuggle control characters onto the screen',
+      () async {
+        final window = server.openPairing();
+        final (socket, frames) = await open(proto.pairingPath);
+        socket.add(
+          proto.Codec.encodeClient(
+            proto.PairRequest(
+              deviceName: 'Nice\u202Ephone\n${'x' * 200}',
+              platform: 'android',
+              deviceId: 'device-0002',
+              secret: window.secret,
+            ),
+          ),
+        );
+        await frames.next;
+        final name = server.store.devices.single.name;
+        expect(name.length, lessThanOrEqualTo(40));
+        expect(name, isNot(contains('\n')));
+        expect(name, isNot(contains('\u202E')));
+      },
+    );
   });
 
   group('tokens', () {
-    test('the previous token still works until the new one is used',
-        () async {
+    test('the previous token still works until the new one is used', () async {
       final first = await pairByQr();
       final (socket, _, second) = await control(first);
       await socket.close();
@@ -346,8 +382,13 @@ void main() {
       final (socket3, _, _) = await control(third);
       await socket3.close();
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(await refusal(proto.controlPath,
-          headers: {'Authorization': 'Bearer $first'}), HttpStatus.unauthorized);
+      expect(
+        await refusal(
+          proto.controlPath,
+          headers: {'Authorization': 'Bearer $first'},
+        ),
+        HttpStatus.unauthorized,
+      );
     });
 
     test('forgetting a phone ends its session and its token', () async {
@@ -360,19 +401,24 @@ void main() {
 
       expect(server.clients, isEmpty);
       expect(
-        await refusal(proto.controlPath,
-            headers: {'Authorization': 'Bearer $next'}),
+        await refusal(
+          proto.controlPath,
+          headers: {'Authorization': 'Bearer $next'},
+        ),
         HttpStatus.unauthorized,
       );
     });
 
     test('a pairing unused for too long lapses', () async {
       final token = await pairByQr();
-      server.store.devices.single.lastSeen =
-          DateTime.now().subtract(const Duration(days: 91));
+      server.store.devices.single.lastSeen = DateTime.now().subtract(
+        const Duration(days: 91),
+      );
       expect(
-        await refusal(proto.controlPath,
-            headers: {'Authorization': 'Bearer $token'}),
+        await refusal(
+          proto.controlPath,
+          headers: {'Authorization': 'Bearer $token'},
+        ),
         HttpStatus.unauthorized,
       );
     });
@@ -392,49 +438,57 @@ void main() {
         proto.controlPath,
         headers: {'Authorization': 'Bearer $token'},
       );
-      socket.add(proto.Codec.encodeClient(
-        const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
-      ));
+      socket.add(
+        proto.Codec.encodeClient(
+          const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
+        ),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 150));
       expect(input.heldButtons, isEmpty);
       expect(server.clients, isEmpty);
     });
 
-    test('malformed frames are answered, then the session is cut off',
-        () async {
-      final (socket, frames, _) = await control(await pairByQr());
+    test(
+      'malformed frames are answered, then the session is cut off',
+      () async {
+        final (socket, frames, _) = await control(await pairByQr());
 
-      socket.add('this is not a protocol frame');
-      expect(await frames.next, isA<proto.HostError>());
+        socket.add('this is not a protocol frame');
+        expect(await frames.next, isA<proto.HostError>());
 
-      socket.add('{"t":"mv","x":"sideways"}');
-      expect(await frames.next, isA<proto.HostError>());
-      expect(server.running, isTrue);
+        socket.add('{"t":"mv","x":"sideways"}');
+        expect(await frames.next, isA<proto.HostError>());
+        expect(server.running, isTrue);
 
-      for (var i = 0; i < 12; i++) {
-        socket.add('{"t":"nonsense"}');
-      }
-      await socket.done.timeout(const Duration(seconds: 5));
-      expect(server.clients, isEmpty);
-    });
+        for (var i = 0; i < 12; i++) {
+          socket.add('{"t":"nonsense"}');
+        }
+        await socket.done.timeout(const Duration(seconds: 5));
+        expect(server.clients, isEmpty);
+      },
+    );
 
-    test('non-finite motion is ignored rather than poisoning the cursor',
-        () async {
-      final (socket, frames, _) = await control(await pairByQr());
-      socket.add('{"t":"mv","x":1e999,"y":0}');
-      socket.add('{"t":"scr","x":0,"y":-1e999}');
-      socket.add(proto.Codec.encodeClient(const proto.Ping(1)));
-      expect(await frames.next, isA<proto.Pong>());
-    });
+    test(
+      'non-finite motion is ignored rather than poisoning the cursor',
+      () async {
+        final (socket, frames, _) = await control(await pairByQr());
+        socket.add('{"t":"mv","x":1e999,"y":0}');
+        socket.add('{"t":"scr","x":0,"y":-1e999}');
+        socket.add(proto.Codec.encodeClient(const proto.Ping(1)));
+        expect(await frames.next, isA<proto.Pong>());
+      },
+    );
 
     test('binary motion frames are understood', () async {
       final (socket, frames, _) = await control(await pairByQr());
-      socket.add(proto.Codec.encodeMotion(
-        proto.Codec.motionMove,
-        0,
-        0,
-        const Duration(milliseconds: 8),
-      ));
+      socket.add(
+        proto.Codec.encodeMotion(
+          proto.Codec.motionMove,
+          0,
+          0,
+          const Duration(milliseconds: 8),
+        ),
+      );
       socket.add([9, 9, 9]);
       // The short frame is rejected; the valid one was not.
       expect(await frames.next, isA<proto.HostError>());
@@ -444,11 +498,15 @@ void main() {
 
     test('feel settings from the phone reach the engine, clamped', () async {
       final (socket, frames, _) = await control(await pairByQr());
-      socket.add(proto.Codec.encodeClient(const proto.FeelSettings(
-        acceleration: 99,
-        scrollSpeed: 1.5,
-        naturalScrolling: false,
-      )));
+      socket.add(
+        proto.Codec.encodeClient(
+          const proto.FeelSettings(
+            acceleration: 99,
+            scrollSpeed: 1.5,
+            naturalScrolling: false,
+          ),
+        ),
+      );
       socket.add(proto.Codec.encodeClient(const proto.Ping(3)));
       await frames.next;
       expect(input.acceleration, 1.2);
@@ -468,9 +526,11 @@ void main() {
       await server.setPermission(device, Permission.pointer, allowed: false);
 
       final (socket, frames, _) = await control(token);
-      socket.add(proto.Codec.encodeClient(
-        const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
-      ));
+      socket.add(
+        proto.Codec.encodeClient(
+          const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
+        ),
+      );
       socket.add(proto.Codec.encodeClient(const proto.Ping(1)));
       await frames.next;
       expect(input.heldButtons, isEmpty);
@@ -479,9 +539,11 @@ void main() {
     test('a dropped connection releases any held mouse button', () async {
       final (socket, frames, _) = await control(await pairByQr());
 
-      socket.add(proto.Codec.encodeClient(
-        const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
-      ));
+      socket.add(
+        proto.Codec.encodeClient(
+          const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
+        ),
+      );
       socket.add(proto.Codec.encodeClient(const proto.Ping(1)));
       await frames.next;
       expect(input.heldButtons, contains(proto.MouseButton.left));
@@ -498,9 +560,11 @@ void main() {
 
     test('forgetting a phone mid-drag releases the button too', () async {
       final (socket, frames, _) = await control(await pairByQr());
-      socket.add(proto.Codec.encodeClient(
-        const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
-      ));
+      socket.add(
+        proto.Codec.encodeClient(
+          const proto.MouseButtonEvent(proto.MouseButton.left, pressed: true),
+        ),
+      );
       socket.add(proto.Codec.encodeClient(const proto.Ping(1)));
       await frames.next;
 
@@ -513,8 +577,10 @@ void main() {
       final b = await pairByQr(deviceId: 'device-0002');
       await control(a);
       expect(
-        await refusal(proto.controlPath,
-            headers: {'Authorization': 'Bearer $b'}),
+        await refusal(
+          proto.controlPath,
+          headers: {'Authorization': 'Bearer $b'},
+        ),
         HttpStatus.conflict,
       );
     });
@@ -527,21 +593,23 @@ void main() {
       expect(server.clients, hasLength(1));
     });
 
-    test('the on-screen pointer comes down when the last phone leaves',
-        () async {
-      final shown = <bool>[];
-      server.onPointerChanged = (visible, _, _) => shown.add(visible);
+    test(
+      'the on-screen pointer comes down when the last phone leaves',
+      () async {
+        final shown = <bool>[];
+        server.onPointerChanged = (visible, _, _) => shown.add(visible);
 
-      final (socket, frames, _) = await control(await pairByQr());
-      socket.add(proto.Codec.encodeClient(
-        const proto.PointerCommand(visible: true),
-      ));
-      await frames.next;
-      await socket.close();
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+        final (socket, frames, _) = await control(await pairByQr());
+        socket.add(
+          proto.Codec.encodeClient(const proto.PointerCommand(visible: true)),
+        );
+        await frames.next;
+        await socket.close();
+        await Future<void>.delayed(const Duration(milliseconds: 250));
 
-      expect(shown, [true, false]);
-    });
+        expect(shown, [true, false]);
+      },
+    );
   });
 
   group('pausing', () {
@@ -582,15 +650,19 @@ void main() {
 /// Pull-based access to decoded host frames.
 class _Frames {
   _Frames(WebSocket socket) {
-    socket.listen((dynamic data) {
-      if (data is! String) return;
-      final message = proto.Codec.decodeHost(data);
-      if (_waiting.isNotEmpty) {
-        _waiting.removeAt(0).complete(message);
-      } else {
-        _buffered.add(message);
-      }
-    }, onError: (Object _) {}, cancelOnError: false);
+    socket.listen(
+      (dynamic data) {
+        if (data is! String) return;
+        final message = proto.Codec.decodeHost(data);
+        if (_waiting.isNotEmpty) {
+          _waiting.removeAt(0).complete(message);
+        } else {
+          _buffered.add(message);
+        }
+      },
+      onError: (Object _) {},
+      cancelOnError: false,
+    );
   }
 
   final _buffered = <proto.HostMessage>[];

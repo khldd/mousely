@@ -28,13 +28,13 @@ class WindowControl {
   /// Locates this process's Flutter window. Returns null before the window
   /// exists, so callers should resolve it lazily rather than at startup.
   static WindowControl? find() => using((arena) {
-        final result = FindWindow(
-          PCWSTR(_flutterWindowClass.toNativeUtf16(allocator: arena)),
-          null,
-        );
-        final address = result.value.address;
-        return address == 0 ? null : WindowControl._(address);
-      });
+    final result = FindWindow(
+      PCWSTR(_flutterWindowClass.toNativeUtf16(allocator: arena)),
+      null,
+    );
+    final address = result.value.address;
+    return address == 0 ? null : WindowControl._(address);
+  });
 
   HWND get _hwnd => HWND(Pointer.fromAddress(_handle));
 
@@ -44,15 +44,15 @@ class WindowControl {
 
   /// Window bounds in physical screen pixels.
   ({int left, int top, int width, int height}) get bounds => using((arena) {
-        final rect = arena<RECT>();
-        GetWindowRect(_hwnd, rect);
-        return (
-          left: rect.ref.left,
-          top: rect.ref.top,
-          width: rect.ref.right - rect.ref.left,
-          height: rect.ref.bottom - rect.ref.top,
-        );
-      });
+    final rect = arena<RECT>();
+    GetWindowRect(_hwnd, rect);
+    return (
+      left: rect.ref.left,
+      top: rect.ref.top,
+      width: rect.ref.right - rect.ref.left,
+      height: rect.ref.bottom - rect.ref.top,
+    );
+  });
 
   /// Moves and resizes in physical pixels, bypassing any DPI scaling — the
   /// caller already knows the exact device pixels it wants to cover.
@@ -93,8 +93,7 @@ class WindowControl {
   int get _exStyle => GetWindowLongPtr(_hwnd, GWL_EXSTYLE).value;
   int get _style => GetWindowLongPtr(_hwnd, GWL_STYLE).value;
 
-  void _setExStyle(int value) =>
-      SetWindowLongPtr(_hwnd, GWL_EXSTYLE, value);
+  void _setExStyle(int value) => SetWindowLongPtr(_hwnd, GWL_EXSTYLE, value);
 
   void _setStyle(int value) => SetWindowLongPtr(_hwnd, GWL_STYLE, value);
 
@@ -102,9 +101,11 @@ class WindowControl {
   /// to edge with nothing drawn over the slides.
   void setFrameless(bool value) {
     final style = _style;
-    _setStyle(value
-        ? (style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP
-        : (style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+    _setStyle(
+      value
+          ? (style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP
+          : (style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW,
+    );
     _applyFrameChange();
   }
 
@@ -113,18 +114,22 @@ class WindowControl {
   /// clicks meant for it.
   void setClickThrough(bool value) {
     final style = _exStyle;
-    _setExStyle(value
-        ? style | WS_EX_LAYERED | WS_EX_TRANSPARENT
-        : style & ~WS_EX_TRANSPARENT);
+    _setExStyle(
+      value
+          ? style | WS_EX_LAYERED | WS_EX_TRANSPARENT
+          : style & ~WS_EX_TRANSPARENT,
+    );
   }
 
   /// Hides the window from the taskbar and Alt-Tab while it is acting as an
   /// overlay rather than a window the user would switch to.
   void setSkipTaskbar(bool value) {
     final style = _exStyle;
-    _setExStyle(value
-        ? (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
-        : (style & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW);
+    _setExStyle(
+      value
+          ? (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+          : (style & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW,
+    );
   }
 
   /// Turns on colour-key transparency.
@@ -156,8 +161,6 @@ class WindowControl {
 
   void show() => ShowWindow(_hwnd, SW_SHOW);
 
-  void restore() => ShowWindow(_hwnd, SW_RESTORE);
-
   /// Forces Windows to recalculate the frame after a style change; without it
   /// the old border is left painted until the next resize.
   void _applyFrameChange() {
@@ -168,7 +171,11 @@ class WindowControl {
       0,
       0,
       0,
-      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+      SWP_NOMOVE |
+          SWP_NOSIZE |
+          SWP_NOZORDER |
+          SWP_NOACTIVATE |
+          SWP_FRAMECHANGED,
     );
   }
 }

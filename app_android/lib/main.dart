@@ -16,31 +16,26 @@ Future<void> main() async {
   // Every orientation: the trackpad and presenter adapt to landscape and to
   // tablets. Drawn edge to edge, behind transparent system bars.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
-    systemNavigationBarContrastEnforced: false,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+    ),
+  );
 
   final storage = await Storage.load();
-  final link = MouselyLink(
-    storage: storage,
-    deviceName: await _deviceName(),
-  );
+  final link = MouselyLink(storage: storage, deviceName: await _deviceName());
   final discovery = DiscoveryService();
 
   if (storage.settings.keepScreenOn) {
     await WakelockPlus.enable();
   }
 
-  runApp(MouselyApp(
-    link: link,
-    discovery: discovery,
-    storage: storage,
-  ));
+  runApp(MouselyApp(link: link, discovery: discovery, storage: storage));
 }
 
 /// A recognisable name for this phone, shown on the PC when pairing.
@@ -137,29 +132,28 @@ class _MouselyAppState extends State<MouselyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Mousely',
-        debugShowCheckedModeBanner: false,
-        theme: buildMouselyTheme(),
-        // Stay on the controls through a dropped connection rather than
-        // throwing the user back to the picker. Reconnection is automatic, and
-        // the control screen shows the reconnecting state in its header —
-        // being bounced out of the trackpad mid-talk would be far worse.
-        home: _showControls
-            ? ControlScreen(link: widget.link, storage: widget.storage)
-            : ConnectScreen(
-                link: widget.link,
-                discovery: widget.discovery,
-                storage: widget.storage,
-              ),
-      );
+    title: 'Mousely',
+    debugShowCheckedModeBanner: false,
+    theme: buildMouselyTheme(),
+    // Stay on the controls through a dropped connection rather than
+    // throwing the user back to the picker. Reconnection is automatic, and
+    // the control screen shows the reconnecting state in its header —
+    // being bounced out of the trackpad mid-talk would be far worse.
+    home: _showControls
+        ? ControlScreen(link: widget.link, storage: widget.storage)
+        : ConnectScreen(
+            link: widget.link,
+            discovery: widget.discovery,
+            storage: widget.storage,
+          ),
+  );
 
   bool get _showControls =>
       widget.link.currentHost != null &&
       switch (widget.link.state) {
         LinkState.connected ||
         LinkState.connecting ||
-        LinkState.reconnecting =>
-          true,
+        LinkState.reconnecting => true,
         // A failure needs a decision (pair again, retry), which the connect
         // screen offers.
         LinkState.idle || LinkState.failed => false,

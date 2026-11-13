@@ -61,16 +61,16 @@ class PairedDevice {
   bool allows(Permission permission) => permissions.contains(permission);
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'platform': platform,
-        'tokenHash': tokenHash,
-        if (previousTokenHash != null) 'previousTokenHash': previousTokenHash,
-        'pairedAt': pairedAt.toIso8601String(),
-        if (lastSeen != null) 'lastSeen': lastSeen!.toIso8601String(),
-        if (lastAddress != null) 'lastAddress': lastAddress,
-        'permissions': [for (final p in permissions) p.wire],
-      };
+    'id': id,
+    'name': name,
+    'platform': platform,
+    'tokenHash': tokenHash,
+    if (previousTokenHash != null) 'previousTokenHash': previousTokenHash,
+    'pairedAt': pairedAt.toIso8601String(),
+    if (lastSeen != null) 'lastSeen': lastSeen!.toIso8601String(),
+    if (lastAddress != null) 'lastAddress': lastAddress,
+    'permissions': [for (final p in permissions) p.wire],
+  };
 
   static PairedDevice fromJson(Map<String, dynamic> j) {
     final raw = j['permissions'];
@@ -102,23 +102,21 @@ class HostSettings {
     this.scrollSpeed = 1.0,
     this.naturalScrolling = true,
     this.port = proto.defaultControlPort,
-    this.startMinimised = false,
     this.paused = false,
     this.maxControllers = 1,
     this.expireAfterDays = 90,
     List<String>? enabledAdapters,
     List<String>? disabledAdapters,
     List<String>? trustedPublicNetworks,
-  })  : enabledAdapters = enabledAdapters ?? [],
-        disabledAdapters = disabledAdapters ?? [],
-        trustedPublicNetworks = trustedPublicNetworks ?? [];
+  }) : enabledAdapters = enabledAdapters ?? [],
+       disabledAdapters = disabledAdapters ?? [],
+       trustedPublicNetworks = trustedPublicNetworks ?? [];
 
   double sensitivity;
   double acceleration;
   double scrollSpeed;
   bool naturalScrolling;
   int port;
-  bool startMinimised;
 
   /// The master switch: while paused nothing listens and nothing is announced.
   bool paused;
@@ -140,19 +138,18 @@ class HostSettings {
   final List<String> trustedPublicNetworks;
 
   Map<String, dynamic> toJson() => {
-        'sensitivity': sensitivity,
-        'acceleration': acceleration,
-        'scrollSpeed': scrollSpeed,
-        'naturalScrolling': naturalScrolling,
-        'port': port,
-        'startMinimised': startMinimised,
-        'paused': paused,
-        'maxControllers': maxControllers,
-        'expireAfterDays': expireAfterDays,
-        'enabledAdapters': enabledAdapters,
-        'disabledAdapters': disabledAdapters,
-        'trustedPublicNetworks': trustedPublicNetworks,
-      };
+    'sensitivity': sensitivity,
+    'acceleration': acceleration,
+    'scrollSpeed': scrollSpeed,
+    'naturalScrolling': naturalScrolling,
+    'port': port,
+    'paused': paused,
+    'maxControllers': maxControllers,
+    'expireAfterDays': expireAfterDays,
+    'enabledAdapters': enabledAdapters,
+    'disabledAdapters': disabledAdapters,
+    'trustedPublicNetworks': trustedPublicNetworks,
+  };
 
   static List<String> _strings(Object? raw) => raw is List
       ? [
@@ -162,21 +159,21 @@ class HostSettings {
       : [];
 
   static HostSettings fromJson(Map<String, dynamic> j) => HostSettings(
-        sensitivity: (j['sensitivity'] as num?)?.toDouble() ?? 1.7,
-        acceleration: (j['acceleration'] as num?)?.toDouble() ?? 0.35,
-        scrollSpeed: (j['scrollSpeed'] as num?)?.toDouble() ?? 1.0,
-        naturalScrolling: j['naturalScrolling'] as bool? ?? true,
-        port: (j['port'] as num?)?.toInt() ?? proto.defaultControlPort,
-        startMinimised: j['startMinimised'] as bool? ?? false,
-        paused: j['paused'] as bool? ?? false,
-        maxControllers:
-            ((j['maxControllers'] as num?)?.toInt() ?? 1).clamp(1, 4),
-        expireAfterDays:
-            ((j['expireAfterDays'] as num?)?.toInt() ?? 90).clamp(1, 3650),
-        enabledAdapters: _strings(j['enabledAdapters']),
-        disabledAdapters: _strings(j['disabledAdapters']),
-        trustedPublicNetworks: _strings(j['trustedPublicNetworks']),
-      );
+    sensitivity: (j['sensitivity'] as num?)?.toDouble() ?? 1.7,
+    acceleration: (j['acceleration'] as num?)?.toDouble() ?? 0.35,
+    scrollSpeed: (j['scrollSpeed'] as num?)?.toDouble() ?? 1.0,
+    naturalScrolling: j['naturalScrolling'] as bool? ?? true,
+    port: (j['port'] as num?)?.toInt() ?? proto.defaultControlPort,
+    paused: j['paused'] as bool? ?? false,
+    maxControllers: ((j['maxControllers'] as num?)?.toInt() ?? 1).clamp(1, 4),
+    expireAfterDays: ((j['expireAfterDays'] as num?)?.toInt() ?? 90).clamp(
+      1,
+      3650,
+    ),
+    enabledAdapters: _strings(j['enabledAdapters']),
+    disabledAdapters: _strings(j['disabledAdapters']),
+    trustedPublicNetworks: _strings(j['trustedPublicNetworks']),
+  );
 }
 
 /// Persists the host's identity, its paired phones and its settings.
@@ -207,7 +204,8 @@ class PairingStore {
   /// is a plugin — and any plugin would make the whole host require Developer
   /// Mode to build.
   static Future<PairingStore> load() {
-    final appData = Platform.environment['APPDATA'] ??
+    final appData =
+        Platform.environment['APPDATA'] ??
         Platform.environment['USERPROFILE'] ??
         Directory.current.path;
     final separator = Platform.pathSeparator;
@@ -284,17 +282,19 @@ class PairingStore {
     final token = _newToken();
     final existing = _devices.where((d) => d.id == id).firstOrNull;
     _devices.removeWhere((d) => d.id == id);
-    _devices.add(PairedDevice(
-      id: id,
-      name: name,
-      platform: platform,
-      tokenHash: hashToken(token),
-      pairedAt: DateTime.now(),
-      lastSeen: DateTime.now(),
-      lastAddress: address,
-      // Re-pairing should not quietly hand back permissions that were removed.
-      permissions: existing?.permissions,
-    ));
+    _devices.add(
+      PairedDevice(
+        id: id,
+        name: name,
+        platform: platform,
+        tokenHash: hashToken(token),
+        pairedAt: DateTime.now(),
+        lastSeen: DateTime.now(),
+        lastAddress: address,
+        // Re-pairing should not quietly hand back permissions that were removed.
+        permissions: existing?.permissions,
+      ),
+    );
     await save();
     return token;
   }
@@ -309,7 +309,8 @@ class PairingStore {
     // one, if any, matched.
     for (final device in _devices) {
       final current = proto.constantTimeEquals(device.tokenHash, hash);
-      final previous = device.previousTokenHash != null &&
+      final previous =
+          device.previousTokenHash != null &&
           proto.constantTimeEquals(device.previousTokenHash!, hash);
       if (current || previous) match = device;
     }

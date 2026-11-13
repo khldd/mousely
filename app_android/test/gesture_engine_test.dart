@@ -54,8 +54,10 @@ void main() {
           s.up(i);
         }
 
-        expect(s.sink.clicks,
-            [proto.MouseButton.right, proto.MouseButton.middle]);
+        expect(s.sink.clicks, [
+          proto.MouseButton.right,
+          proto.MouseButton.middle,
+        ]);
         expect(s.sink.actions, [proto.GestureAction.notifications]);
       });
     });
@@ -201,8 +203,11 @@ void main() {
         s.up(2);
         final atLift = s.sink.scrolled.dy;
         s.wait(200);
-        expect(s.sink.scrolled.dy, greaterThan(atLift + 50),
-            reason: 'momentum continues after the fingers lift');
+        expect(
+          s.sink.scrolled.dy,
+          greaterThan(atLift + 50),
+          reason: 'momentum continues after the fingers lift',
+        );
         expect(s.engine.coasting, isTrue);
 
         s.down(1, 120, 300);
@@ -211,7 +216,11 @@ void main() {
         s.up(1);
         s.wait(200);
         expect(s.sink.scrolled.dy, atStop);
-        expect(s.sink.clicks, isEmpty, reason: 'the stopping tap is not a click');
+        expect(
+          s.sink.clicks,
+          isEmpty,
+          reason: 'the stopping tap is not a click',
+        );
       });
     });
 
@@ -258,8 +267,11 @@ void main() {
       for (var step = 1; step <= 10; step++) {
         s.wait(10);
         for (var i = 1; i <= fingers; i++) {
-          s.move(i, 100.0 + i * 40 + by.dx * step / 10,
-              300 + by.dy * step / 10);
+          s.move(
+            i,
+            100.0 + i * 40 + by.dx * step / 10,
+            300 + by.dy * step / 10,
+          );
         }
       }
       for (var i = 1; i <= fingers; i++) {
@@ -344,7 +356,11 @@ void main() {
         s.down(1, 100, 100);
         s.wait(500);
         expect(s.sink.feedbacks, contains(FeedbackKind.dragStart));
-        expect(s.sink.buttons, isEmpty, reason: 'nothing pressed until it moves');
+        expect(
+          s.sink.buttons,
+          isEmpty,
+          reason: 'nothing pressed until it moves',
+        );
         s.move(1, 150, 100);
         expect(s.sink.buttons, [true]);
         s.wait(100);
@@ -466,8 +482,11 @@ void main() {
         s.wait(60);
         s.up(1);
         expect(s.sink.clicks, [proto.MouseButton.left]);
-        expect(s.sink.buttons, isEmpty,
-            reason: 'the resting thumb never pressed the button');
+        expect(
+          s.sink.buttons,
+          isEmpty,
+          reason: 'the resting thumb never pressed the button',
+        );
       });
     });
 
@@ -499,8 +518,11 @@ void main() {
       s.up(2);
       expect(s.sink.clicks, isEmpty);
       expect(s.sink.scrolled, Offset.zero);
-      expect(s.sink.moved.dy, closeTo(30, 0.001),
-          reason: 'two fingers move it by their centre, not twice as far');
+      expect(
+        s.sink.moved.dy,
+        closeTo(30, 0.001),
+        reason: 'two fingers move it by their centre, not twice as far',
+      );
     });
   });
 }

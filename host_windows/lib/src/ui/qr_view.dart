@@ -12,10 +12,12 @@ class QrView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = QrImage(QrCode(
-      payload: QrPayload.fromString(data),
-      errorCorrectLevel: QrErrorCorrectLevel.medium,
-    ));
+    final image = QrImage(
+      QrCode(
+        payload: QrPayload.fromString(data),
+        errorCorrectLevel: QrErrorCorrectLevel.medium,
+      ),
+    );
     return Semantics(
       label: 'Pairing QR code',
       image: true,
@@ -48,12 +50,9 @@ class _QrPainter extends CustomPainter {
       for (var col = 0; col < count; col++) {
         if (image.isDark(row, col)) {
           // A hair of overlap avoids hairline seams between modules.
-          path.addRect(Rect.fromLTWH(
-            col * cell,
-            row * cell,
-            cell + 0.4,
-            cell + 0.4,
-          ));
+          path.addRect(
+            Rect.fromLTWH(col * cell, row * cell, cell + 0.4, cell + 0.4),
+          );
         }
       }
     }

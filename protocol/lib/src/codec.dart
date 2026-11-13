@@ -69,6 +69,7 @@ abstract final class Codec {
       _ => throw ProtocolError('unknown binary frame'),
     };
   }
+
   static String encodeClient(ClientMessage m) => jsonEncode(m.toJson());
 
   static String encodeHost(HostMessage m) => jsonEncode(m.toJson());
@@ -111,7 +112,9 @@ abstract final class Codec {
       throw ProtocolError('frame is not valid JSON: ${e.message}');
     }
     if (decoded is! Map<String, dynamic>) {
-      throw ProtocolError('frame must be a JSON object, got ${decoded.runtimeType}');
+      throw ProtocolError(
+        'frame must be a JSON object, got ${decoded.runtimeType}',
+      );
     }
     return decoded;
   }

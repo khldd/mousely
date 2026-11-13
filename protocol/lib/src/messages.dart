@@ -65,19 +65,19 @@ class Hello extends ClientMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'hello',
-        'name': deviceName,
-        'plat': platform,
-        'did': deviceId,
-        'v': version,
-      };
+    't': 'hello',
+    'name': deviceName,
+    'plat': platform,
+    'did': deviceId,
+    'v': version,
+  };
 
   factory Hello.fromJson(Map<String, dynamic> j) => Hello(
-        deviceName: j['name'] as String? ?? 'Unknown device',
-        platform: j['plat'] as String? ?? 'unknown',
-        deviceId: j['did'] as String? ?? '',
-        version: (j['v'] as num?)?.toInt() ?? 0,
-      );
+    deviceName: j['name'] as String? ?? 'Unknown device',
+    platform: j['plat'] as String? ?? 'unknown',
+    deviceId: j['did'] as String? ?? '',
+    version: (j['v'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// Sent on the pairing channel. Carries either the one-time [secret] from the
@@ -101,23 +101,23 @@ class PairRequest extends ClientMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'pair',
-        'name': deviceName,
-        'plat': platform,
-        'did': deviceId,
-        'v': version,
-        if (secret != null) 'sec': secret,
-        if (pin != null) 'pin': pin,
-      };
+    't': 'pair',
+    'name': deviceName,
+    'plat': platform,
+    'did': deviceId,
+    'v': version,
+    if (secret != null) 'sec': secret,
+    if (pin != null) 'pin': pin,
+  };
 
   factory PairRequest.fromJson(Map<String, dynamic> j) => PairRequest(
-        deviceName: j['name'] as String? ?? 'Unknown device',
-        platform: j['plat'] as String? ?? 'unknown',
-        deviceId: j['did'] as String? ?? '',
-        secret: j['sec'] as String?,
-        pin: j['pin'] as String?,
-        version: (j['v'] as num?)?.toInt() ?? 0,
-      );
+    deviceName: j['name'] as String? ?? 'Unknown device',
+    platform: j['plat'] as String? ?? 'unknown',
+    deviceId: j['did'] as String? ?? '',
+    secret: j['sec'] as String?,
+    pin: j['pin'] as String?,
+    version: (j['v'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// Relative cursor motion in device-independent units. The host applies its
@@ -135,17 +135,17 @@ class MouseMove extends ClientMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'mv',
-        'x': dx,
-        'y': dy,
-        if (interval != null) 'dt': interval!.inMicroseconds / 1000,
-      };
+    't': 'mv',
+    'x': dx,
+    'y': dy,
+    if (interval != null) 'dt': interval!.inMicroseconds / 1000,
+  };
 
   factory MouseMove.fromJson(Map<String, dynamic> j) => MouseMove(
-        (j['x'] as num?)?.toDouble() ?? 0,
-        (j['y'] as num?)?.toDouble() ?? 0,
-        interval: _interval(j['dt']),
-      );
+    (j['x'] as num?)?.toDouble() ?? 0,
+    (j['y'] as num?)?.toDouble() ?? 0,
+    interval: _interval(j['dt']),
+  );
 }
 
 Duration? _interval(Object? ms) => ms is num && ms.isFinite && ms >= 0
@@ -160,14 +160,12 @@ class MouseButtonEvent extends ClientMessage {
   final bool pressed;
 
   @override
-  Map<String, dynamic> toJson() =>
-      {'t': 'btn', 'b': button.wire, 'd': pressed};
+  Map<String, dynamic> toJson() => {'t': 'btn', 'b': button.wire, 'd': pressed};
 
-  factory MouseButtonEvent.fromJson(Map<String, dynamic> j) =>
-      MouseButtonEvent(
-        MouseButton.fromWire(j['b'] as String? ?? 'l'),
-        pressed: j['d'] as bool? ?? false,
-      );
+  factory MouseButtonEvent.fromJson(Map<String, dynamic> j) => MouseButtonEvent(
+    MouseButton.fromWire(j['b'] as String? ?? 'l'),
+    pressed: j['d'] as bool? ?? false,
+  );
 }
 
 /// A complete press-and-release.
@@ -180,13 +178,16 @@ class MouseClick extends ClientMessage {
   final int count;
 
   @override
-  Map<String, dynamic> toJson() =>
-      {'t': 'clk', 'b': button.wire, if (count != 1) 'n': count};
+  Map<String, dynamic> toJson() => {
+    't': 'clk',
+    'b': button.wire,
+    if (count != 1) 'n': count,
+  };
 
   factory MouseClick.fromJson(Map<String, dynamic> j) => MouseClick(
-        MouseButton.fromWire(j['b'] as String? ?? 'l'),
-        count: (j['n'] as num?)?.toInt() ?? 1,
-      );
+    MouseButton.fromWire(j['b'] as String? ?? 'l'),
+    count: (j['n'] as num?)?.toInt() ?? 1,
+  );
 }
 
 /// Two-finger scrolling. Positive [dy] scrolls content downward.
@@ -199,17 +200,17 @@ class ScrollCommand extends ClientMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'scr',
-        'x': dx,
-        'y': dy,
-        if (interval != null) 'dt': interval!.inMicroseconds / 1000,
-      };
+    't': 'scr',
+    'x': dx,
+    'y': dy,
+    if (interval != null) 'dt': interval!.inMicroseconds / 1000,
+  };
 
   factory ScrollCommand.fromJson(Map<String, dynamic> j) => ScrollCommand(
-        (j['x'] as num?)?.toDouble() ?? 0,
-        (j['y'] as num?)?.toDouble() ?? 0,
-        interval: _interval(j['dt']),
-      );
+    (j['x'] as num?)?.toDouble() ?? 0,
+    (j['y'] as num?)?.toDouble() ?? 0,
+    interval: _interval(j['dt']),
+  );
 }
 
 class SlideCommand extends ClientMessage {
@@ -233,13 +234,16 @@ class VolumeCommand extends ClientMessage {
   final double? level;
 
   @override
-  Map<String, dynamic> toJson() =>
-      {'t': 'vol', 'a': action.wire, if (level != null) 'l': level};
+  Map<String, dynamic> toJson() => {
+    't': 'vol',
+    'a': action.wire,
+    if (level != null) 'l': level,
+  };
 
   factory VolumeCommand.fromJson(Map<String, dynamic> j) => VolumeCommand(
-        VolumeAction.fromWire(j['a'] as String? ?? 'up'),
-        level: (j['l'] as num?)?.toDouble(),
-      );
+    VolumeAction.fromWire(j['a'] as String? ?? 'up'),
+    level: (j['l'] as num?)?.toDouble(),
+  );
 }
 
 class MediaCommand extends ClientMessage {
@@ -270,14 +274,18 @@ class PointerCommand extends ClientMessage {
   final double size;
 
   @override
-  Map<String, dynamic> toJson() =>
-      {'t': 'ptr', 'on': visible, 's': style.wire, 'sz': size};
+  Map<String, dynamic> toJson() => {
+    't': 'ptr',
+    'on': visible,
+    's': style.wire,
+    'sz': size,
+  };
 
   factory PointerCommand.fromJson(Map<String, dynamic> j) => PointerCommand(
-        visible: j['on'] as bool? ?? false,
-        style: PointerStyle.fromWire(j['s'] as String? ?? 'dot'),
-        size: (j['sz'] as num?)?.toDouble() ?? 0.5,
-      );
+    visible: j['on'] as bool? ?? false,
+    style: PointerStyle.fromWire(j['s'] as String? ?? 'dot'),
+    size: (j['sz'] as num?)?.toDouble() ?? 0.5,
+  );
 }
 
 /// Silences Windows notifications for the duration of a talk.
@@ -364,17 +372,17 @@ class FeelSettings extends ClientMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'feel',
-        'acc': acceleration,
-        'scr': scrollSpeed,
-        'nat': naturalScrolling,
-      };
+    't': 'feel',
+    'acc': acceleration,
+    'scr': scrollSpeed,
+    'nat': naturalScrolling,
+  };
 
   factory FeelSettings.fromJson(Map<String, dynamic> j) => FeelSettings(
-        acceleration: (j['acc'] as num?)?.toDouble() ?? 0.35,
-        scrollSpeed: (j['scr'] as num?)?.toDouble() ?? 1,
-        naturalScrolling: j['nat'] as bool? ?? true,
-      );
+    acceleration: (j['acc'] as num?)?.toDouble() ?? 0.35,
+    scrollSpeed: (j['scr'] as num?)?.toDouble() ?? 1,
+    naturalScrolling: j['nat'] as bool? ?? true,
+  );
 }
 
 /// Round-trip probe; the host echoes [seq] back in a [Pong] so the app can
@@ -437,21 +445,21 @@ class Welcome extends HostMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'welcome',
-        'tok': token,
-        'hid': hostId,
-        'host': hostName,
-        'hv': hostVersion,
-        'v': version,
-      };
+    't': 'welcome',
+    'tok': token,
+    'hid': hostId,
+    'host': hostName,
+    'hv': hostVersion,
+    'v': version,
+  };
 
   factory Welcome.fromJson(Map<String, dynamic> j) => Welcome(
-        token: j['tok'] as String? ?? '',
-        hostId: j['hid'] as String? ?? '',
-        hostName: j['host'] as String? ?? 'PC',
-        hostVersion: j['hv'] as String? ?? '?',
-        version: (j['v'] as num?)?.toInt() ?? 0,
-      );
+    token: j['tok'] as String? ?? '',
+    hostId: j['hid'] as String? ?? '',
+    hostName: j['host'] as String? ?? 'PC',
+    hostVersion: j['hv'] as String? ?? '?',
+    version: (j['v'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// The code was right; the host is now waiting for someone to click "Allow"
@@ -471,15 +479,15 @@ class PairFailed extends HostMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'pairfail',
-        'r': reason.wire,
-        if (attemptsLeft != null) 'left': attemptsLeft,
-      };
+    't': 'pairfail',
+    'r': reason.wire,
+    if (attemptsLeft != null) 'left': attemptsLeft,
+  };
 
   factory PairFailed.fromJson(Map<String, dynamic> j) => PairFailed(
-        PairFailure.fromWire(j['r'] as String? ?? 'pin'),
-        attemptsLeft: (j['left'] as num?)?.toInt(),
-      );
+    PairFailure.fromWire(j['r'] as String? ?? 'pin'),
+    attemptsLeft: (j['left'] as num?)?.toInt(),
+  );
 }
 
 /// Pushed whenever host-side state changes, so the phone's controls stay in
@@ -500,19 +508,19 @@ class HostState extends HostMessage {
 
   @override
   Map<String, dynamic> toJson() => {
-        't': 'state',
-        'vol': volume,
-        'mute': muted,
-        'dnd': dndEnabled,
-        'ptr': pointerVisible,
-      };
+    't': 'state',
+    'vol': volume,
+    'mute': muted,
+    'dnd': dndEnabled,
+    'ptr': pointerVisible,
+  };
 
   factory HostState.fromJson(Map<String, dynamic> j) => HostState(
-        volume: (j['vol'] as num?)?.toDouble() ?? 0,
-        muted: j['mute'] as bool? ?? false,
-        dndEnabled: j['dnd'] as bool? ?? false,
-        pointerVisible: j['ptr'] as bool? ?? false,
-      );
+    volume: (j['vol'] as num?)?.toDouble() ?? 0,
+    muted: j['mute'] as bool? ?? false,
+    dndEnabled: j['dnd'] as bool? ?? false,
+    pointerVisible: j['ptr'] as bool? ?? false,
+  );
 }
 
 /// Sent just after a click, reporting whether focus landed on something the

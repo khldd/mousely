@@ -11,3 +11,6 @@ local.properties
 .flutter-plugins
 .flutter-plugins-dependencies
 *.iml
+
+# Release output
+/dist/

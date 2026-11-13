@@ -179,8 +179,10 @@ void main() {
     });
 
     test('a frame without timing assumes one 120 Hz frame', () {
-      expect(curve.gain(5, null),
-          curve.gain(5, PointerCurve.fallbackIntervalMs));
+      expect(
+        curve.gain(5, null),
+        curve.gain(5, PointerCurve.fallbackIntervalMs),
+      );
     });
   });
 }

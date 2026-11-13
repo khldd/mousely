@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../autostart.dart';
 import '../input_engine.dart';
 import '../net_interfaces.dart';
 import '../pairing_store.dart';
@@ -72,7 +73,12 @@ class _HostHomeState extends State<HostHome> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(MSpace.xl, MSpace.xl, MSpace.xl, MSpace.xxxl),
+          padding: const EdgeInsets.fromLTRB(
+            MSpace.xl,
+            MSpace.xl,
+            MSpace.xl,
+            MSpace.xxxl,
+          ),
           children: [
             _header(context, connected.length),
             const SizedBox(height: 20),
@@ -107,12 +113,18 @@ class _HostHomeState extends State<HostHome> {
   // -------------------------------------------------------------------------
 
   Widget _header(BuildContext context, int connectedCount) {
-    final (color, label) = switch ((server.paused, server.running, connectedCount)) {
+    final (color, label) = switch ((
+      server.paused,
+      server.running,
+      connectedCount,
+    )) {
       (true, _, _) => (MouselyTheme.textMuted, 'Paused — refusing all phones'),
       (false, false, _) => (MouselyTheme.bad, 'Not listening'),
       (false, true, 0) => (MouselyTheme.warn, 'Waiting for a phone'),
-      (false, true, final n) =>
-        (MouselyTheme.good, '$n phone${n == 1 ? '' : 's'} in control'),
+      (false, true, final n) => (
+        MouselyTheme.good,
+        '$n phone${n == 1 ? '' : 's'} in control',
+      ),
     };
 
     return Row(
@@ -123,8 +135,10 @@ class _HostHomeState extends State<HostHome> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Mousely Host',
-                  style: Theme.of(context).textTheme.headlineSmall),
+              Text(
+                'Mousely Host',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
               const SizedBox(height: 4),
               StatusPill(
                 color: color,
@@ -135,8 +149,10 @@ class _HostHomeState extends State<HostHome> {
           ),
         ),
         Tooltip(
-          message: server.paused ? 'Resume' : 'Pause: disconnect and refuse '
-              'every phone',
+          message: server.paused
+              ? 'Resume'
+              : 'Pause: disconnect and refuse '
+                    'every phone',
           child: Switch(
             value: !server.paused,
             onChanged: (on) => server.setPaused(!on),
@@ -165,9 +181,9 @@ class _HostHomeState extends State<HostHome> {
                 server.paused
                     ? 'Resume Mousely to pair a phone.'
                     : !server.running
-                        ? 'Mousely is not listening on any network yet.'
-                        : 'Pairing is closed. Open it only while you are '
-                            'pairing, then it shuts by itself.',
+                    ? 'Mousely is not listening on any network yet.'
+                    : 'Pairing is closed. Open it only while you are '
+                          'pairing, then it shuts by itself.',
                 style: text.bodyMedium,
               ),
             ),
@@ -314,7 +330,11 @@ class _HostHomeState extends State<HostHome> {
           for (final client in clients)
             Row(
               children: [
-                const Icon(Icons.smartphone, size: 18, color: MouselyTheme.good),
+                const Icon(
+                  Icons.smartphone,
+                  size: 18,
+                  color: MouselyTheme.good,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -342,7 +362,7 @@ class _HostHomeState extends State<HostHome> {
               stats.framesPerSecond == 0
                   ? 'Idle'
                   : '${stats.motionPerSecond} motion updates/s · input '
-                      'injected in ${stats.injectMicrosAverage.toStringAsFixed(0)} µs',
+                        'injected in ${stats.injectMicrosAverage.toStringAsFixed(0)} µs',
               style: text.bodySmall,
             ),
           ),
@@ -429,11 +449,8 @@ class _HostHomeState extends State<HostHome> {
                 selected: device.allows(permission),
                 showCheckmark: true,
                 visualDensity: VisualDensity.compact,
-                onSelected: (allowed) => server.setPermission(
-                  device,
-                  permission,
-                  allowed: allowed,
-                ),
+                onSelected: (allowed) =>
+                    server.setPermission(device, permission, allowed: allowed),
               ),
           ],
         ),
@@ -527,9 +544,11 @@ class _HostHomeState extends State<HostHome> {
                   ),
                   if (i.status == InterfaceStatus.publicNetwork)
                     TextButton(
-                      onPressed: () => update(() => settings
-                          .trustedPublicNetworks
-                          .add(i.networkName ?? i.name)),
+                      onPressed: () => update(
+                        () => settings.trustedPublicNetworks.add(
+                          i.networkName ?? i.name,
+                        ),
+                      ),
                       child: const Text('Trust'),
                     )
                   else if (i.status != InterfaceStatus.notPrivate)
@@ -538,8 +557,9 @@ class _HostHomeState extends State<HostHome> {
                       onChanged: (on) => update(() {
                         settings.disabledAdapters.remove(i.name);
                         settings.enabledAdapters.remove(i.name);
-                        settings.trustedPublicNetworks
-                            .remove(i.networkName ?? i.name);
+                        settings.trustedPublicNetworks.remove(
+                          i.networkName ?? i.name,
+                        );
                         if (!on) {
                           settings.disabledAdapters.add(i.name);
                         } else if (i.looksVirtual) {
@@ -559,14 +579,32 @@ class _HostHomeState extends State<HostHome> {
   // Pointer feel
   // -------------------------------------------------------------------------
 
-  Widget _settingsCard(BuildContext context) => MouselyCard(
-        label: 'Pointer feel',
-        child: Text(
-          'Speed, acceleration and scrolling are set on the phone, under '
-          'Settings › Feel, so they follow your phone to any PC.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      );
+  Widget _settingsCard(BuildContext context) => MCard(
+    label: 'This PC',
+    children: [
+      MSwitchTile(
+        title: 'Start with Windows',
+        subtitle: 'Runs quietly in the tray after you sign in',
+        icon: Icons.power_settings_new_rounded,
+        value: Autostart.enabled,
+        onChanged: (on) {
+          if (!Autostart.set(on)) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Windows did not allow that.')),
+            );
+          }
+          setState(() {});
+        },
+      ),
+      const MTile(
+        title: 'Pointer feel',
+        subtitle:
+            'Speed, acceleration and scrolling are set on the phone, '
+            'under Settings › Feel, so they follow it to any PC.',
+        icon: Icons.tune_rounded,
+      ),
+    ],
+  );
 
   // -------------------------------------------------------------------------
   // Activity
@@ -582,8 +620,7 @@ class _HostHomeState extends State<HostHome> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (entries.isEmpty)
-            Text('Nothing yet.', style: text.bodyMedium),
+          if (entries.isEmpty) Text('Nothing yet.', style: text.bodyMedium),
           for (final entry in shown)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
@@ -628,24 +665,23 @@ class _HostHomeState extends State<HostHome> {
   // -------------------------------------------------------------------------
 
   Widget _errorRow(BuildContext context, String message) => Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: MouselyTheme.bad.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: MouselyTheme.bad.withValues(alpha: 0.4)),
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: MouselyTheme.bad.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: MouselyTheme.bad.withValues(alpha: 0.4)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.error_outline, size: 16, color: MouselyTheme.bad),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(message, style: Theme.of(context).textTheme.bodyMedium),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.error_outline, size: 16, color: MouselyTheme.bad),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(message,
-                  style: Theme.of(context).textTheme.bodyMedium),
-            ),
-          ],
-        ),
-      );
+      ],
+    ),
+  );
 
   static String _clock24(DateTime time) =>
       '${time.hour.toString().padLeft(2, '0')}:'

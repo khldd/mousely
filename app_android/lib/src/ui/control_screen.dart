@@ -77,9 +77,9 @@ class _ControlScreenState extends State<ControlScreen> {
     settings.guideSeen = true;
     await widget.storage.saveSettings();
     if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const GestureGuideScreen()),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const GestureGuideScreen()));
   }
 
   void _onSettingsChanged() {
@@ -89,14 +89,14 @@ class _ControlScreenState extends State<ControlScreen> {
   }
 
   Future<void> _openSettings() => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => SettingsScreen(
-            link: link,
-            storage: widget.storage,
-            onChanged: _onSettingsChanged,
-          ),
-        ),
-      );
+    MaterialPageRoute<void>(
+      builder: (_) => SettingsScreen(
+        link: link,
+        storage: widget.storage,
+        onChanged: _onSettingsChanged,
+      ),
+    ),
+  );
 
   // -------------------------------------------------------------------------
   // Keyboard
@@ -209,11 +209,17 @@ class _ControlScreenState extends State<ControlScreen> {
             ? Padding(
                 key: const ValueKey(_Mode.trackpad),
                 padding: const EdgeInsets.fromLTRB(
-                    MSpace.lg, 0, MSpace.lg, MSpace.lg),
+                  MSpace.lg,
+                  0,
+                  MSpace.lg,
+                  MSpace.lg,
+                ),
                 child: trackpad,
               )
             : KeyedSubtree(
-                key: const ValueKey(_Mode.present), child: presenter),
+                key: const ValueKey(_Mode.present),
+                child: presenter,
+              ),
       );
     }
 
@@ -242,7 +248,11 @@ class _ControlScreenState extends State<ControlScreen> {
                 if (!landscape && !tablet)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                        MSpace.lg, 0, MSpace.lg, MSpace.md),
+                      MSpace.lg,
+                      0,
+                      MSpace.lg,
+                      MSpace.md,
+                    ),
                     child: modeSwitch,
                   ),
                 Expanded(child: body),
@@ -299,8 +309,8 @@ class _TopBar extends StatelessWidget {
                     !connected
                         ? 'Reconnecting…'
                         : latency == null
-                            ? 'Connected · encrypted'
-                            : '$latency ms · encrypted',
+                        ? 'Connected · encrypted'
+                        : '$latency ms · encrypted',
                     style: MType.caption.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -314,8 +324,12 @@ class _TopBar extends StatelessWidget {
     );
 
     return Padding(
-      padding:
-          const EdgeInsets.fromLTRB(MSpace.xl, MSpace.sm, MSpace.sm, MSpace.md),
+      padding: const EdgeInsets.fromLTRB(
+        MSpace.xl,
+        MSpace.sm,
+        MSpace.sm,
+        MSpace.md,
+      ),
       child: Row(
         children: [
           status,
@@ -450,28 +464,26 @@ class _KeyboardSheetState extends State<_KeyboardSheet> {
   @override
   Widget build(BuildContext context) {
     Widget chip(String label, VoidCallback onTap, {IconData? icon}) => Padding(
-          padding: const EdgeInsets.only(right: MSpace.sm),
-          child: MPressable(
-            onTap: onTap,
-            haptic: false,
-            semanticLabel: label,
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: MSpace.md),
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: MColors.surfaceHigh,
-                borderRadius: MRadius.small,
-                border:
-                    Border.fromBorderSide(BorderSide(color: MColors.border)),
-              ),
-              child: icon != null
-                  ? Icon(icon, size: 18, color: MColors.textSecondary)
-                  : Text(label,
-                      style: MType.bodyStrong.copyWith(fontSize: 13)),
-            ),
+      padding: const EdgeInsets.only(right: MSpace.sm),
+      child: MPressable(
+        onTap: onTap,
+        haptic: false,
+        semanticLabel: label,
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: MSpace.md),
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: MColors.surfaceHigh,
+            borderRadius: MRadius.small,
+            border: Border.fromBorderSide(BorderSide(color: MColors.border)),
           ),
-        );
+          child: icon != null
+              ? Icon(icon, size: 18, color: MColors.textSecondary)
+              : Text(label, style: MType.bodyStrong.copyWith(fontSize: 13)),
+        ),
+      ),
+    );
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -486,8 +498,10 @@ class _KeyboardSheetState extends State<_KeyboardSheet> {
         children: [
           const Text('Type on the PC', style: MType.headline),
           const SizedBox(height: MSpace.xs),
-          const Text('Sent as you type. Corrections are mirrored too.',
-              style: MType.caption),
+          const Text(
+            'Sent as you type. Corrections are mirrored too.',
+            style: MType.caption,
+          ),
           const SizedBox(height: MSpace.lg),
           TextField(
             controller: _controller,
@@ -507,17 +521,32 @@ class _KeyboardSheetState extends State<_KeyboardSheet> {
                 chip('Enter', _enter),
                 chip('Tab', () => _key(proto.SpecialKey.tab)),
                 chip('Esc', () => _key(proto.SpecialKey.escape)),
-                chip('Backspace', () => _key(proto.SpecialKey.backspace),
-                    icon: Icons.backspace_outlined),
+                chip(
+                  'Backspace',
+                  () => _key(proto.SpecialKey.backspace),
+                  icon: Icons.backspace_outlined,
+                ),
                 chip('Delete', () => _key(proto.SpecialKey.delete)),
-                chip('Left', () => _key(proto.SpecialKey.arrowLeft),
-                    icon: Icons.keyboard_arrow_left_rounded),
-                chip('Up', () => _key(proto.SpecialKey.arrowUp),
-                    icon: Icons.keyboard_arrow_up_rounded),
-                chip('Down', () => _key(proto.SpecialKey.arrowDown),
-                    icon: Icons.keyboard_arrow_down_rounded),
-                chip('Right', () => _key(proto.SpecialKey.arrowRight),
-                    icon: Icons.keyboard_arrow_right_rounded),
+                chip(
+                  'Left',
+                  () => _key(proto.SpecialKey.arrowLeft),
+                  icon: Icons.keyboard_arrow_left_rounded,
+                ),
+                chip(
+                  'Up',
+                  () => _key(proto.SpecialKey.arrowUp),
+                  icon: Icons.keyboard_arrow_up_rounded,
+                ),
+                chip(
+                  'Down',
+                  () => _key(proto.SpecialKey.arrowDown),
+                  icon: Icons.keyboard_arrow_down_rounded,
+                ),
+                chip(
+                  'Right',
+                  () => _key(proto.SpecialKey.arrowRight),
+                  icon: Icons.keyboard_arrow_right_rounded,
+                ),
                 chip('Home', () => _key(proto.SpecialKey.home)),
                 chip('End', () => _key(proto.SpecialKey.end)),
                 chip('Page up', () => _key(proto.SpecialKey.pageUp)),

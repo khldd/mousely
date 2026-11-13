@@ -11,9 +11,17 @@ void main() {
     final samples = <ClientMessage>[
       const Hello(deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
       const PairRequest(
-          pin: '481920', deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
+        pin: '481920',
+        deviceName: 'Pixel 8',
+        platform: 'android',
+        deviceId: 'd1',
+      ),
       const PairRequest(
-          secret: 's3cret', deviceName: 'Pixel 8', platform: 'android', deviceId: 'd1'),
+        secret: 's3cret',
+        deviceName: 'Pixel 8',
+        platform: 'android',
+        deviceId: 'd1',
+      ),
       const MouseMove(12.5, -3.25),
       const MouseMove(1, 2, interval: Duration(microseconds: 8300)),
       const ScrollCommand(0, 4, interval: Duration(milliseconds: 16)),
@@ -27,7 +35,11 @@ void main() {
       const VolumeCommand(VolumeAction.up),
       const VolumeCommand(VolumeAction.set, level: 0.42),
       const MediaCommand(MediaAction.playPause),
-      const PointerCommand(visible: true, style: PointerStyle.spotlight, size: 0.8),
+      const PointerCommand(
+        visible: true,
+        style: PointerStyle.spotlight,
+        size: 0.8,
+      ),
       const DndCommand(enabled: true),
       const TypeText('hello wörld 👋'),
       const KeyPress(SpecialKey.f5),
@@ -36,7 +48,10 @@ void main() {
       const GestureCommand(GestureAction.switcherNext),
       const ZoomCommand(-1.5),
       const FeelSettings(
-          acceleration: 0.5, scrollSpeed: 1.2, naturalScrolling: false),
+        acceleration: 0.5,
+        scrollSpeed: 1.2,
+        naturalScrolling: false,
+      ),
     ];
 
     for (final m in samples) {
@@ -51,11 +66,20 @@ void main() {
   group('host frames round-trip', () {
     final samples = <HostMessage>[
       const Welcome(
-          token: 'tok', hostId: 'h1', hostName: 'DESKTOP-1', hostVersion: '1.0.0'),
+        token: 'tok',
+        hostId: 'h1',
+        hostName: 'DESKTOP-1',
+        hostVersion: '1.0.0',
+      ),
       const PairPending(),
       const PairFailed(PairFailure.closed),
       const PairFailed(PairFailure.wrongPin, attemptsLeft: 2),
-      const HostState(volume: 0.35, muted: false, dndEnabled: true, pointerVisible: false),
+      const HostState(
+        volume: 0.35,
+        muted: false,
+        dndEnabled: true,
+        pointerVisible: false,
+      ),
       const KeyboardHint(textFieldFocused: true),
       const KeyboardHint(textFieldFocused: false),
       const Pong(7),
@@ -73,15 +97,24 @@ void main() {
 
   group('malformed input is rejected, not crashed on', () {
     test('non-JSON', () {
-      expect(() => Codec.decodeClient('not json'), throwsA(isA<ProtocolError>()));
+      expect(
+        () => Codec.decodeClient('not json'),
+        throwsA(isA<ProtocolError>()),
+      );
     });
 
     test('JSON that is not an object', () {
-      expect(() => Codec.decodeClient('[1,2,3]'), throwsA(isA<ProtocolError>()));
+      expect(
+        () => Codec.decodeClient('[1,2,3]'),
+        throwsA(isA<ProtocolError>()),
+      );
     });
 
     test('missing type tag', () {
-      expect(() => Codec.decodeClient('{"x":1}'), throwsA(isA<ProtocolError>()));
+      expect(
+        () => Codec.decodeClient('{"x":1}'),
+        throwsA(isA<ProtocolError>()),
+      );
     });
 
     test('unknown type tag', () {
@@ -145,9 +178,11 @@ void main() {
     });
 
     test('clamp instead of wrapping around', () {
-      final m = Codec.decodeClientBinary(
-        Codec.encodeMotion(Codec.motionMove, 1e9, double.nan, null),
-      ) as MouseMove;
+      final m =
+          Codec.decodeClientBinary(
+                Codec.encodeMotion(Codec.motionMove, 1e9, double.nan, null),
+              )
+              as MouseMove;
       expect(m.dx, closeTo(Codec.maxMotionPerFrame, 0.01));
       expect(m.dy, 0);
     });
@@ -159,10 +194,14 @@ void main() {
     });
 
     test('reject the wrong length or tag', () {
-      expect(() => Codec.decodeClientBinary([1, 2, 3]),
-          throwsA(isA<ProtocolError>()));
-      expect(() => Codec.decodeClientBinary([9, 0, 0, 0, 0, 0, 0]),
-          throwsA(isA<ProtocolError>()));
+      expect(
+        () => Codec.decodeClientBinary([1, 2, 3]),
+        throwsA(isA<ProtocolError>()),
+      );
+      expect(
+        () => Codec.decodeClientBinary([9, 0, 0, 0, 0, 0, 0]),
+        throwsA(isA<ProtocolError>()),
+      );
     });
   });
 
@@ -193,8 +232,10 @@ void main() {
         hostName: 'DESKTOP-1',
       );
       expect(payload, isNot(contains('DESKTOP-1')));
-      final decoded =
-          HostBeacon.tryDecode(payload.codeUnits, sourceAddress: '10.0.0.2')!;
+      final decoded = HostBeacon.tryDecode(
+        payload.codeUnits,
+        sourceAddress: '10.0.0.2',
+      )!;
       expect(decoded.hostName, isNull);
       expect(decoded.pairingOpen, isFalse);
     });
@@ -202,8 +243,10 @@ void main() {
     test('a payload cannot name a different address', () {
       const forged =
           '{"m":"MOUSELY/2","id":"id-1","port":47655,"v":2,"ip":"6.6.6.6"}';
-      final decoded =
-          HostBeacon.tryDecode(forged.codeUnits, sourceAddress: '10.0.0.9')!;
+      final decoded = HostBeacon.tryDecode(
+        forged.codeUnits,
+        sourceAddress: '10.0.0.9',
+      )!;
       expect(decoded.address, '10.0.0.9');
     });
 
@@ -250,7 +293,8 @@ void main() {
       );
       expect(
         PairingInvite.tryParse(
-            invite.encode().replaceFirst('192.168.1.20%2C10.0.0.4', 'evil.com')),
+          invite.encode().replaceFirst('192.168.1.20%2C10.0.0.4', 'evil.com'),
+        ),
         isNull,
       );
     });
@@ -264,8 +308,10 @@ void main() {
       final code = PairingCode.compose('481920', fp);
       expect(code, matches(RegExp(r'^\d{10}$')));
       expect(PairingCode.verify(code, fp), '481920');
-      expect(PairingCode.verify('${code.substring(0, 5)} ${code.substring(5)}', fp),
-          '481920');
+      expect(
+        PairingCode.verify('${code.substring(0, 5)} ${code.substring(5)}', fp),
+        '481920',
+      );
     });
 
     test('fails against an impostor certificate', () {

@@ -34,10 +34,10 @@ enum PalmRejection {
 
   /// Contact radius, in logical pixels, above which a touch is a palm.
   double get radius => switch (this) {
-        PalmRejection.off => double.infinity,
-        PalmRejection.normal => 30,
-        PalmRejection.strong => 22,
-      };
+    PalmRejection.off => double.infinity,
+    PalmRejection.normal => 30,
+    PalmRejection.strong => 22,
+  };
 }
 
 /// Tunables for [GestureEngine]. Plain mutable fields: settings changes apply
@@ -127,7 +127,12 @@ enum FeedbackKind {
 }
 
 class GestureFeedback {
-  const GestureFeedback(this.kind, this.position, {this.fingers = 1, this.action});
+  const GestureFeedback(
+    this.kind,
+    this.position, {
+    this.fingers = 1,
+    this.action,
+  });
 
   final FeedbackKind kind;
   final Offset position;
@@ -191,7 +196,7 @@ class TouchPoint {
 /// scripted sequence of touches.
 class GestureEngine {
   GestureEngine({required this.sink, GestureConfig? config})
-      : config = config ?? GestureConfig();
+    : config = config ?? GestureConfig();
 
   final GestureSink sink;
   GestureConfig config;
@@ -454,7 +459,8 @@ class GestureEngine {
     // A second touch soon after a tap, near it, may become a drag.
     final lastTap = _lastTapAt;
     final lastPos = _lastTapPosition;
-    _tapDragArmed = lastTap != null &&
+    _tapDragArmed =
+        lastTap != null &&
         lastPos != null &&
         time - lastTap <= config.multiTapWindow &&
         (position - lastPos).distance < 60;
@@ -509,7 +515,10 @@ class GestureEngine {
       sink.feedback(GestureFeedback(FeedbackKind.dragEnd, position));
       return;
     }
-    if (_committed || _suppressTap || !config.tapToClick || config.pointerOnly) {
+    if (_committed ||
+        _suppressTap ||
+        !config.tapToClick ||
+        config.pointerOnly) {
       return;
     }
     if (duration > limit) return;
@@ -530,7 +539,9 @@ class GestureEngine {
       default:
         return;
     }
-    sink.feedback(GestureFeedback(FeedbackKind.tap, position, fingers: fingers));
+    sink.feedback(
+      GestureFeedback(FeedbackKind.tap, position, fingers: fingers),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -573,14 +584,20 @@ class GestureEngine {
           spreadChange > config.tapSlop) {
         _phase = GesturePhase.pinching;
         _lastSpread = _spread(active);
-        sink.feedback(GestureFeedback(FeedbackKind.pinchStart, centroid, fingers: 2));
+        sink.feedback(
+          GestureFeedback(FeedbackKind.pinchStart, centroid, fingers: 2),
+        );
         return;
       }
 
-      final edge = config.edgeSwipe &&
+      final edge =
+          config.edgeSwipe &&
           padSize.width > 0 &&
-          active.every((c) =>
-              c.start.dx < _edgeBand || c.start.dx > padSize.width - _edgeBand);
+          active.every(
+            (c) =>
+                c.start.dx < _edgeBand ||
+                c.start.dx > padSize.width - _edgeBand,
+          );
       if (edge && translation.dx.abs() > translation.dy.abs()) {
         _startSwipe(2, centroid, HorizontalSwipe.backForward);
         _swipe(centroid);
@@ -591,10 +608,12 @@ class GestureEngine {
       _scrollAxis = translation.dy.abs() > translation.dx.abs() * 2
           ? _Axis.vertical
           : translation.dx.abs() > translation.dy.abs() * 2
-              ? _Axis.horizontal
-              : _Axis.free;
+          ? _Axis.horizontal
+          : _Axis.free;
       _scrollSamples.clear();
-      sink.feedback(GestureFeedback(FeedbackKind.scrollStart, centroid, fingers: 2));
+      sink.feedback(
+        GestureFeedback(FeedbackKind.scrollStart, centroid, fingers: 2),
+      );
       _scroll(translation, centroid, time);
       return;
     }
@@ -675,7 +694,8 @@ class GestureEngine {
       _commit();
       _dragArmed = true;
       sink.feedback(
-          GestureFeedback(FeedbackKind.dragStart, active.first.position));
+        GestureFeedback(FeedbackKind.dragStart, active.first.position),
+      );
       _changed();
     });
   }
@@ -844,8 +864,8 @@ class GestureEngine {
       final action = swipeFingers >= 4
           ? (up ? config.fourUp : config.fourDown)
           : swipeFingers == 3
-              ? (up ? config.threeUp : config.threeDown)
-              : null;
+          ? (up ? config.threeUp : config.threeDown)
+          : null;
       _fire(action, centroid);
       return;
     }
@@ -857,67 +877,91 @@ class GestureEngine {
       while (centroid.dx - _switcherAnchor >= _switcherStep) {
         _switcherAnchor += _switcherStep;
         sink.action(proto.GestureAction.switcherNext);
-        sink.feedback(GestureFeedback(FeedbackKind.swipeStep, centroid,
-            fingers: swipeFingers));
+        sink.feedback(
+          GestureFeedback(
+            FeedbackKind.swipeStep,
+            centroid,
+            fingers: swipeFingers,
+          ),
+        );
       }
       while (_switcherAnchor - centroid.dx >= _switcherStep) {
         _switcherAnchor -= _switcherStep;
         sink.action(proto.GestureAction.switcherPrevious);
-        sink.feedback(GestureFeedback(FeedbackKind.swipeStep, centroid,
-            fingers: swipeFingers));
+        sink.feedback(
+          GestureFeedback(
+            FeedbackKind.swipeStep,
+            centroid,
+            fingers: swipeFingers,
+          ),
+        );
       }
       return;
     }
 
     if (_swipeFired || travel.dx.abs() < _swipeTrigger) return;
     final left = travel.dx < 0;
-    _fire(
-      switch (_swipeMode) {
-        // Content follows the fingers: swiping left brings in the desktop on
-        // the right.
-        HorizontalSwipe.desktops => left
+    _fire(switch (_swipeMode) {
+      // Content follows the fingers: swiping left brings in the desktop on
+      // the right.
+      HorizontalSwipe.desktops =>
+        left
             ? proto.GestureAction.nextDesktop
             : proto.GestureAction.previousDesktop,
-        HorizontalSwipe.backForward =>
-          left ? proto.GestureAction.forward : proto.GestureAction.back,
-        HorizontalSwipe.snap =>
-          left ? proto.GestureAction.snapLeft : proto.GestureAction.snapRight,
-        HorizontalSwipe.appSwitcher || HorizontalSwipe.none => null,
-      },
-      centroid,
-    );
+      HorizontalSwipe.backForward =>
+        left ? proto.GestureAction.forward : proto.GestureAction.back,
+      HorizontalSwipe.snap =>
+        left ? proto.GestureAction.snapLeft : proto.GestureAction.snapRight,
+      HorizontalSwipe.appSwitcher || HorizontalSwipe.none => null,
+    }, centroid);
   }
 
   void _fire(proto.GestureAction? action, Offset at) {
     _swipeFired = true;
     if (action == null) return;
     sink.action(action);
-    sink.feedback(GestureFeedback(FeedbackKind.swipeAction, at,
-        fingers: swipeFingers, action: action));
+    sink.feedback(
+      GestureFeedback(
+        FeedbackKind.swipeAction,
+        at,
+        fingers: swipeFingers,
+        action: action,
+      ),
+    );
   }
 
   void _openSwitcher(Offset centroid) {
     _switcherOpen = true;
     _switcherAnchor = centroid.dx;
     sink.action(proto.GestureAction.switcherOpen);
-    sink.feedback(GestureFeedback(FeedbackKind.swipeAction, centroid,
-        fingers: swipeFingers, action: proto.GestureAction.switcherOpen));
+    sink.feedback(
+      GestureFeedback(
+        FeedbackKind.swipeAction,
+        centroid,
+        fingers: swipeFingers,
+        action: proto.GestureAction.switcherOpen,
+      ),
+    );
   }
 
   void _closeSwitcher({bool cancel = false}) {
     if (!_switcherOpen) return;
     _switcherOpen = false;
-    sink.action(cancel
-        ? proto.GestureAction.switcherCancel
-        : proto.GestureAction.switcherClose);
+    sink.action(
+      cancel
+          ? proto.GestureAction.switcherCancel
+          : proto.GestureAction.switcherClose,
+    );
   }
 
   // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
 
-  List<TouchPoint> get _active =>
-      [for (final c in _contacts.values) if (c.active) c];
+  List<TouchPoint> get _active => [
+    for (final c in _contacts.values)
+      if (c.active) c,
+  ];
 
   void _reanchor() {
     final active = _active;

@@ -70,10 +70,10 @@ class _PresentationPanelState extends State<PresentationPanel> {
   }
 
   proto.PointerStyle get _pointerStyle => switch (settings.pointerStyle) {
-        'spot' => proto.PointerStyle.spotlight,
-        'ring' => proto.PointerStyle.ring,
-        _ => proto.PointerStyle.dot,
-      };
+    'spot' => proto.PointerStyle.spotlight,
+    'ring' => proto.PointerStyle.ring,
+    _ => proto.PointerStyle.dot,
+  };
 
   void _togglePointer() {
     link.pointer(
@@ -150,8 +150,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
 
   Widget _showBar() {
     final started = _showStartedAt;
-    final elapsed =
-        started == null ? null : DateTime.now().difference(started);
+    final elapsed = started == null ? null : DateTime.now().difference(started);
     String two(int n) => n.toString().padLeft(2, '0');
 
     return Row(
@@ -198,142 +197,146 @@ class _PresentationPanelState extends State<PresentationPanel> {
   }
 
   Widget _slideControls() => SizedBox(
-        height: 176,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: _SlideButton(
-                icon: Icons.chevron_left_rounded,
-                label: 'Back',
-                onPressed: () {
-                  link.slide(proto.SlideAction.previous);
-                  _haptic();
-                },
-              ),
-            ),
-            const SizedBox(width: MSpace.md),
-            Expanded(
-              flex: 2,
-              child: _SlideButton(
-                icon: Icons.chevron_right_rounded,
-                label: 'Next',
-                primary: true,
-                onPressed: () {
-                  link.slide(proto.SlideAction.next);
-                  _haptic();
-                },
-              ),
-            ),
-          ],
+    height: 176,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _SlideButton(
+            icon: Icons.chevron_left_rounded,
+            label: 'Back',
+            onPressed: () {
+              link.slide(proto.SlideAction.previous);
+              _haptic();
+            },
+          ),
         ),
-      );
+        const SizedBox(width: MSpace.md),
+        Expanded(
+          flex: 2,
+          child: _SlideButton(
+            icon: Icons.chevron_right_rounded,
+            label: 'Next',
+            primary: true,
+            onPressed: () {
+              link.slide(proto.SlideAction.next);
+              _haptic();
+            },
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _toggles(proto.HostState state) => Row(
-        children: [
-          Expanded(
-            child: _Toggle(
-              icon: Icons.gps_fixed_rounded,
-              label: 'Pointer',
-              active: state.pointerVisible,
-              tint: MColors.laser,
-              onTap: _togglePointer,
-            ),
-          ),
-          const SizedBox(width: MSpace.sm),
-          Expanded(
-            child: _Toggle(
-              icon: Icons.dark_mode_rounded,
-              label: 'Black',
-              active: _blackActive,
-              onTap: () {
-                link.slide(proto.SlideAction.blackScreen);
-                setState(() {
-                  _blackActive = !_blackActive;
-                  _whiteActive = false;
-                });
-                _haptic(true);
-              },
-            ),
-          ),
-          const SizedBox(width: MSpace.sm),
-          Expanded(
-            child: _Toggle(
-              icon: Icons.light_mode_rounded,
-              label: 'White',
-              active: _whiteActive,
-              onTap: () {
-                link.slide(proto.SlideAction.whiteScreen);
-                setState(() {
-                  _whiteActive = !_whiteActive;
-                  _blackActive = false;
-                });
-                _haptic(true);
-              },
-            ),
-          ),
-          const SizedBox(width: MSpace.sm),
-          Expanded(
-            child: _Toggle(
-              icon: state.dndEnabled
-                  ? Icons.notifications_off_rounded
-                  : Icons.notifications_none_rounded,
-              label: 'Quiet',
-              active: state.dndEnabled,
-              tint: MColors.warn,
-              onTap: () {
-                link.dnd(enabled: !state.dndEnabled);
-                _haptic(true);
-              },
-            ),
-          ),
-        ],
-      );
+    children: [
+      Expanded(
+        child: _Toggle(
+          icon: Icons.gps_fixed_rounded,
+          label: 'Pointer',
+          active: state.pointerVisible,
+          tint: MColors.laser,
+          onTap: _togglePointer,
+        ),
+      ),
+      const SizedBox(width: MSpace.sm),
+      Expanded(
+        child: _Toggle(
+          icon: Icons.dark_mode_rounded,
+          label: 'Black',
+          active: _blackActive,
+          onTap: () {
+            link.slide(proto.SlideAction.blackScreen);
+            setState(() {
+              _blackActive = !_blackActive;
+              _whiteActive = false;
+            });
+            _haptic(true);
+          },
+        ),
+      ),
+      const SizedBox(width: MSpace.sm),
+      Expanded(
+        child: _Toggle(
+          icon: Icons.light_mode_rounded,
+          label: 'White',
+          active: _whiteActive,
+          onTap: () {
+            link.slide(proto.SlideAction.whiteScreen);
+            setState(() {
+              _whiteActive = !_whiteActive;
+              _blackActive = false;
+            });
+            _haptic(true);
+          },
+        ),
+      ),
+      const SizedBox(width: MSpace.sm),
+      Expanded(
+        child: _Toggle(
+          icon: state.dndEnabled
+              ? Icons.notifications_off_rounded
+              : Icons.notifications_none_rounded,
+          label: 'Quiet',
+          active: state.dndEnabled,
+          tint: MColors.warn,
+          onTap: () {
+            link.dnd(enabled: !state.dndEnabled);
+            _haptic(true);
+          },
+        ),
+      ),
+    ],
+  );
 
   Widget _volumeCard(double volume, bool muted) => MCard(
-        padding: const EdgeInsets.fromLTRB(
-            MSpace.md, MSpace.sm, MSpace.lg, MSpace.sm),
-        child: Row(
-          children: [
-            MPressable(
-              semanticLabel: muted ? 'Unmute' : 'Mute',
-              onTap: () {
-                link.volume(proto.VolumeAction.toggleMute);
-                _haptic();
-              },
-              child: MIconTile(
-                muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                color: muted ? MColors.bad : MColors.textSecondary,
-                size: 44,
-              ),
-            ),
-            Expanded(
-              child: Slider(
-                value: volume.clamp(0.0, 1.0),
-                semanticFormatterCallback: (v) => 'Volume ${(v * 100).round()}',
-                onChanged: (v) {
-                  setState(() => _volumeOverride = v);
-                  link.setVolumeLevel(v);
-                  // Hand control back to the PC shortly after the finger
-                  // lifts, so the slider tracks reality again.
-                  _volumeSettle?.cancel();
-                  _volumeSettle = Timer(const Duration(milliseconds: 700), () {
-                    if (mounted) setState(() => _volumeOverride = null);
-                  });
-                },
-              ),
-            ),
-            SizedBox(
-              width: 34,
-              child: Text(
-                '${(volume * 100).round()}',
-                textAlign: TextAlign.right,
-                style: MType.numeric,
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.fromLTRB(
+      MSpace.md,
+      MSpace.sm,
+      MSpace.lg,
+      MSpace.sm,
+    ),
+    child: Row(
+      children: [
+        MPressable(
+          semanticLabel: muted ? 'Unmute' : 'Mute',
+          onTap: () {
+            link.volume(proto.VolumeAction.toggleMute);
+            _haptic();
+          },
+          child: MIconTile(
+            muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            color: muted ? MColors.bad : MColors.textSecondary,
+            size: 44,
+          ),
         ),
-      );
+        Expanded(
+          child: Slider(
+            value: volume.clamp(0.0, 1.0),
+            semanticFormatterCallback: (v) => 'Volume ${(v * 100).round()}',
+            onChanged: (v) {
+              setState(() => _volumeOverride = v);
+              link.setVolumeLevel(v);
+              // Hand control back to the PC shortly after the finger
+              // lifts, so the slider tracks reality again.
+              _volumeSettle?.cancel();
+              _volumeSettle = Timer(const Duration(milliseconds: 700), () {
+                if (mounted) setState(() => _volumeOverride = null);
+              });
+            },
+          ),
+        ),
+        SizedBox(
+          width: 34,
+          child: Text(
+            '${(volume * 100).round()}',
+            textAlign: TextAlign.right,
+            style: MType.numeric,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _mediaRow() {
     Widget media(IconData icon, String label, proto.MediaAction action) =>
@@ -350,7 +353,9 @@ class _PresentationPanelState extends State<PresentationPanel> {
               decoration: const BoxDecoration(
                 color: MColors.surface,
                 borderRadius: MRadius.medium,
-                border: Border.fromBorderSide(BorderSide(color: MColors.border)),
+                border: Border.fromBorderSide(
+                  BorderSide(color: MColors.border),
+                ),
               ),
               child: Icon(icon, color: MColors.textSecondary),
             ),
@@ -359,11 +364,17 @@ class _PresentationPanelState extends State<PresentationPanel> {
 
     return Row(
       children: [
-        media(Icons.skip_previous_rounded, 'Previous track',
-            proto.MediaAction.previous),
+        media(
+          Icons.skip_previous_rounded,
+          'Previous track',
+          proto.MediaAction.previous,
+        ),
         const SizedBox(width: MSpace.sm),
-        media(Icons.play_arrow_rounded, 'Play or pause',
-            proto.MediaAction.playPause),
+        media(
+          Icons.play_arrow_rounded,
+          'Play or pause',
+          proto.MediaAction.playPause,
+        ),
         const SizedBox(width: MSpace.sm),
         media(Icons.skip_next_rounded, 'Next track', proto.MediaAction.next),
       ],
@@ -434,47 +445,49 @@ class _AimPadState extends State<_AimPad> implements GestureSink {
 
   @override
   Widget build(BuildContext context) => MCard(
-        padding: EdgeInsets.zero,
-        child: SizedBox(
-          height: 170,
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: (e) =>
-                _engine.down(e.pointer, e.localPosition, e.timeStamp),
-            onPointerMove: (e) =>
-                _engine.move(e.pointer, e.localPosition, e.timeStamp),
-            onPointerUp: (e) => _engine.up(e.pointer, e.timeStamp),
-            onPointerCancel: (e) => _engine.cancel(e.pointer),
-            child: Stack(
-              children: [
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.gps_fixed_rounded,
-                          color: MColors.laser.withValues(alpha: 0.7),
-                          size: 28),
-                      const SizedBox(height: MSpace.sm),
-                      const Text('Drag to aim', style: MType.caption),
-                    ],
+    padding: EdgeInsets.zero,
+    child: SizedBox(
+      height: 170,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) =>
+            _engine.down(e.pointer, e.localPosition, e.timeStamp),
+        onPointerMove: (e) =>
+            _engine.move(e.pointer, e.localPosition, e.timeStamp),
+        onPointerUp: (e) => _engine.up(e.pointer, e.timeStamp),
+        onPointerCancel: (e) => _engine.cancel(e.pointer),
+        child: Stack(
+          children: [
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.gps_fixed_rounded,
+                    color: MColors.laser.withValues(alpha: 0.7),
+                    size: 28,
                   ),
-                ),
-                Positioned(
-                  left: MSpace.sm,
-                  right: MSpace.sm,
-                  bottom: MSpace.sm,
-                  child: MSegmented<String>(
-                    value: widget.settings.pointerStyle,
-                    height: 38,
-                    segments: _styles,
-                    onChanged: widget.onStyle,
-                  ),
-                ),
-              ],
+                  const SizedBox(height: MSpace.sm),
+                  const Text('Drag to aim', style: MType.caption),
+                ],
+              ),
             ),
-          ),
+            Positioned(
+              left: MSpace.sm,
+              right: MSpace.sm,
+              bottom: MSpace.sm,
+              child: MSegmented<String>(
+                value: widget.settings.pointerStyle,
+                height: 38,
+                segments: _styles,
+                onChanged: widget.onStyle,
+              ),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// The oversized back/next controls.
@@ -493,34 +506,36 @@ class _SlideButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MPressable(
-        onTap: onPressed,
-        haptic: false,
-        pressedScale: 0.96,
-        semanticLabel: '$label slide',
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: primary ? MColors.brandGradient : null,
-            color: primary ? null : MColors.surface,
-            borderRadius: MRadius.extraLarge,
-            border: primary ? null : Border.all(color: MColors.border),
-            boxShadow: primary ? MElevation.glow(MColors.accent) : null,
+    onTap: onPressed,
+    haptic: false,
+    pressedScale: 0.96,
+    semanticLabel: '$label slide',
+    child: Container(
+      decoration: BoxDecoration(
+        gradient: primary ? MColors.brandGradient : null,
+        color: primary ? null : MColors.surface,
+        borderRadius: MRadius.extraLarge,
+        border: primary ? null : Border.all(color: MColors.border),
+        boxShadow: primary ? MElevation.glow(MColors.accent) : null,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: primary ? 60 : 46,
+            color: primary ? Colors.white : MColors.textSecondary,
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon,
-                  size: primary ? 60 : 46,
-                  color: primary ? Colors.white : MColors.textSecondary),
-              Text(
-                label,
-                style: MType.button.copyWith(
-                  color: primary ? Colors.white : MColors.textSecondary,
-                ),
-              ),
-            ],
+          Text(
+            label,
+            style: MType.button.copyWith(
+              color: primary ? Colors.white : MColors.textSecondary,
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 class _Toggle extends StatelessWidget {
@@ -540,44 +555,45 @@ class _Toggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        toggled: active,
-        child: MPressable(
-          onTap: onTap,
-          haptic: false,
-          semanticLabel: label,
-          child: AnimatedContainer(
-            duration: MMotion.fast,
-            // Grows with the system text size instead of clipping the label.
-            constraints: const BoxConstraints(minHeight: 72),
-            padding: const EdgeInsets.symmetric(
-                vertical: MSpace.sm, horizontal: MSpace.xs),
-            decoration: BoxDecoration(
-              color: active ? tint.withValues(alpha: 0.16) : MColors.surface,
-              borderRadius: MRadius.large,
-              border: Border.all(
-                color: active ? tint.withValues(alpha: 0.6) : MColors.border,
-                width: active ? 1.5 : 1,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon,
-                    size: 22, color: active ? tint : MColors.textSecondary),
-                const SizedBox(height: MSpace.xs),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: MType.caption.copyWith(
-                    color: active ? tint : MColors.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+    toggled: active,
+    child: MPressable(
+      onTap: onTap,
+      haptic: false,
+      semanticLabel: label,
+      child: AnimatedContainer(
+        duration: MMotion.fast,
+        // Grows with the system text size instead of clipping the label.
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.symmetric(
+          vertical: MSpace.sm,
+          horizontal: MSpace.xs,
+        ),
+        decoration: BoxDecoration(
+          color: active ? tint.withValues(alpha: 0.16) : MColors.surface,
+          borderRadius: MRadius.large,
+          border: Border.all(
+            color: active ? tint.withValues(alpha: 0.6) : MColors.border,
+            width: active ? 1.5 : 1,
           ),
         ),
-      );
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 22, color: active ? tint : MColors.textSecondary),
+            const SizedBox(height: MSpace.xs),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MType.caption.copyWith(
+                color: active ? tint : MColors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

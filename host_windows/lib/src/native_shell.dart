@@ -77,7 +77,7 @@ class NativeShell {
 
   /// How Windows classifies the network behind each local IPv4 address.
   Future<Map<String, ({NetworkCategory category, String? networkName})>>
-      networkCategories() async {
+  networkCategories() async {
     final raw = await _call<List<Object?>>('networkCategories') ?? const [];
     return {
       for (final entry in raw)

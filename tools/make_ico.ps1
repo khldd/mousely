@@ -8,8 +8,9 @@
 
 Add-Type -AssemblyName System.Drawing
 
-$source = "C:\Users\KHLD-WLH\Desktop\mymousely\app_android\assets\icon\icon.png"
-$target = "C:\Users\KHLD-WLH\Desktop\mymousely\host_windows\windows\runner\resources\app_icon.ico"
+$root = Split-Path -Parent $PSScriptRoot
+$source = Join-Path $root "app_android\assets\icon\icon.png"
+$target = Join-Path $root "host_windows\windows\runner\resources\app_icon.ico"
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 
 $original = [System.Drawing.Image]::FromFile($source)

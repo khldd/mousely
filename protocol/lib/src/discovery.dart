@@ -57,15 +57,14 @@ class HostBeacon {
     required int protocol,
     String? hostName,
     bool pairingOpen = false,
-  }) =>
-      jsonEncode({
-        'm': discoveryMagic,
-        'id': hostId,
-        'port': port,
-        'v': protocol,
-        if (pairingOpen) 'pair': true,
-        if (pairingOpen && hostName != null) 'name': hostName,
-      });
+  }) => jsonEncode({
+    'm': discoveryMagic,
+    'id': hostId,
+    'port': port,
+    'v': protocol,
+    if (pairingOpen) 'pair': true,
+    if (pairingOpen && hostName != null) 'name': hostName,
+  });
 
   /// Returns null for any datagram that is not a well-formed Mousely beacon,
   /// so a stray broadcast on the LAN is ignored rather than throwing.

@@ -53,9 +53,9 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MStatusDot(
-        color: color,
-        label: label,
-        pulse: pulse,
-        labelStyle: MType.body,
-      );
+    color: color,
+    label: label,
+    pulse: pulse,
+    labelStyle: MType.body,
+  );
 }

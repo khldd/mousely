@@ -10,23 +10,29 @@ import 'package:mousely_ui/mousely_ui.dart';
 
 /// What to tell the user for each way pairing can end.
 String describeOutcome(PairOutcome outcome) => switch (outcome) {
-      PairOutcome.paired => 'Paired',
-      PairOutcome.wrongCode => 'That code is not right. Check the PC and try '
-          'again.',
-      PairOutcome.mismatch => 'That code does not belong to the PC you reached. '
-          'Check for a typo. If the code is right, something on this network '
-          'is pretending to be your PC.',
-      PairOutcome.closed => 'Pairing is not open on the PC. Press "Pair a '
-          'phone" in Mousely Host first.',
-      PairOutcome.denied => 'The PC declined.',
-      PairOutcome.tooManyAttempts => 'Too many wrong codes, so the PC closed '
-          'pairing. Open it again on the PC.',
-      PairOutcome.unreachable => 'Could not reach the PC. Make sure both are on '
-          'the same Wi-Fi.',
-      PairOutcome.versionMismatch => 'The phone and PC apps are different '
-          'versions. Update both.',
-      PairOutcome.cancelled => 'Cancelled',
-    };
+  PairOutcome.paired => 'Paired',
+  PairOutcome.wrongCode =>
+    'That code is not right. Check the PC and try '
+        'again.',
+  PairOutcome.mismatch =>
+    'That code does not belong to the PC you reached. '
+        'Check for a typo. If the code is right, something on this network '
+        'is pretending to be your PC.',
+  PairOutcome.closed =>
+    'Pairing is not open on the PC. Press "Pair a '
+        'phone" in Mousely Host first.',
+  PairOutcome.denied => 'The PC declined.',
+  PairOutcome.tooManyAttempts =>
+    'Too many wrong codes, so the PC closed '
+        'pairing. Open it again on the PC.',
+  PairOutcome.unreachable =>
+    'Could not reach the PC. Make sure both are on '
+        'the same Wi-Fi.',
+  PairOutcome.versionMismatch =>
+    'The phone and PC apps are different '
+        'versions. Update both.',
+  PairOutcome.cancelled => 'Cancelled',
+};
 
 /// Full-screen camera that reads a Mousely pairing QR code and returns it.
 class ScanInviteScreen extends StatefulWidget {
@@ -68,49 +74,49 @@ class _ScanInviteScreenState extends State<ScanInviteScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            MobileScanner(
-              controller: _controller,
-              onDetect: _onDetect,
-              errorBuilder: (context, error) => _CameraError(error: error),
-            ),
-            const _Viewfinder(),
-            SafeArea(
-              child: Column(
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Back',
-                      icon: const Icon(Icons.close, color: Colors.white),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
-                    child: Text(
-                      _sawForeignCode
-                          ? 'That is not a Mousely code. Point at the code in '
-                              'Mousely Host on your PC.'
-                          : 'Point at the code shown in Mousely Host',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    backgroundColor: Colors.black,
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        MobileScanner(
+          controller: _controller,
+          onDetect: _onDetect,
+          errorBuilder: (context, error) => _CameraError(error: error),
         ),
-      );
+        const _Viewfinder(),
+        SafeArea(
+          child: Column(
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                child: Text(
+                  _sawForeignCode
+                      ? 'That is not a Mousely code. Point at the code in '
+                            'Mousely Host on your PC.'
+                      : 'Point at the code shown in Mousely Host',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Viewfinder extends StatelessWidget {
@@ -118,21 +124,21 @@ class _Viewfinder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-        child: Center(
-          child: Container(
-            width: 250,
-            height: 250,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: const [
-                // A wide soft shadow darkens everything outside the frame.
-                BoxShadow(color: Color(0x99000000), spreadRadius: 2000),
-              ],
-            ),
-          ),
+    child: Center(
+      child: Container(
+        width: 250,
+        height: 250,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: const [
+            // A wide soft shadow darkens everything outside the frame.
+            BoxShadow(color: Color(0x99000000), spreadRadius: 2000),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _CameraError extends StatelessWidget {
@@ -142,39 +148,42 @@ class _CameraError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-        color: MColors.background,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.no_photography_outlined,
-                    size: 40, color: MColors.textMuted),
-                const SizedBox(height: 16),
-                Text(
-                  error.errorCode == MobileScannerErrorCode.permissionDenied
-                      ? 'Mousely needs the camera to scan the pairing code.'
-                      : 'The camera is not available.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'You can type the ten-digit code instead.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 20),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Back'),
-                ),
-              ],
+    color: MColors.background,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.no_photography_outlined,
+              size: 40,
+              color: MColors.textMuted,
             ),
-          ),
+            const SizedBox(height: 16),
+            Text(
+              error.errorCode == MobileScannerErrorCode.permissionDenied
+                  ? 'Mousely needs the camera to scan the pairing code.'
+                  : 'The camera is not available.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'You can type the ten-digit code instead.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 20),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Back'),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Ten-digit code entry, with its own keypad so the system keyboard never
@@ -235,7 +244,9 @@ class _CodePairScreenState extends State<CodePairScreen> {
     setState(() {
       _busy = false;
       _code = '';
-      _error = outcome == PairOutcome.cancelled ? null : describeOutcome(outcome);
+      _error = outcome == PairOutcome.cancelled
+          ? null
+          : describeOutcome(outcome);
     });
   }
 
@@ -287,8 +298,8 @@ class _CodePairScreenState extends State<CodePairScreen> {
                     color: _error != null
                         ? MColors.bad
                         : stage == PairStage.awaitingApproval
-                            ? MColors.warn
-                            : MColors.textSecondary,
+                        ? MColors.warn
+                        : MColors.textSecondary,
                     fontSize: 14,
                     height: 1.35,
                   ),
@@ -338,10 +349,10 @@ class _CodeBoxes extends StatelessWidget {
             color: error
                 ? MColors.bad.withValues(alpha: 0.6)
                 : filled
-                    ? MColors.accent
-                    : i == code.length
-                        ? MColors.textMuted
-                        : MColors.border,
+                ? MColors.accent
+                : i == code.length
+                ? MColors.textMuted
+                : MColors.border,
           ),
         ),
         child: Text(
@@ -382,35 +393,35 @@ class _Keypad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        children: [
-          for (final row in const [
-            ['1', '2', '3'],
-            ['4', '5', '6'],
-            ['7', '8', '9'],
-            ['', '0', '<'],
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  for (final key in row)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        child: key.isEmpty
-                            ? const SizedBox(height: 58)
-                            : _KeypadKey(
-                                label: key,
-                                onTap: () =>
-                                    key == '<' ? onBackspace() : onDigit(key),
-                              ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      );
+    children: [
+      for (final row in const [
+        ['1', '2', '3'],
+        ['4', '5', '6'],
+        ['7', '8', '9'],
+        ['', '0', '<'],
+      ])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              for (final key in row)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: key.isEmpty
+                        ? const SizedBox(height: 58)
+                        : _KeypadKey(
+                            label: key,
+                            onTap: () =>
+                                key == '<' ? onBackspace() : onDigit(key),
+                          ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
 }
 
 class _KeypadKey extends StatefulWidget {
@@ -428,34 +439,37 @@ class _KeypadKeyState extends State<_KeypadKey> {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: widget.label == '<' ? 'Delete' : widget.label,
-        child: GestureDetector(
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 80),
-            height: 58,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _pressed ? MColors.surfaceHigh : MColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: MColors.border),
-            ),
-            child: widget.label == '<'
-                ? const Icon(Icons.backspace_outlined,
-                    size: 19, color: MColors.textSecondary)
-                : Text(
-                    widget.label,
-                    style: const TextStyle(
-                      color: MColors.textPrimary,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-          ),
+    button: true,
+    label: widget.label == '<' ? 'Delete' : widget.label,
+    child: GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 80),
+        height: 58,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _pressed ? MColors.surfaceHigh : MColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: MColors.border),
         ),
-      );
+        child: widget.label == '<'
+            ? const Icon(
+                Icons.backspace_outlined,
+                size: 19,
+                color: MColors.textSecondary,
+              )
+            : Text(
+                widget.label,
+                style: const TextStyle(
+                  color: MColors.textPrimary,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+      ),
+    ),
+  );
 }
