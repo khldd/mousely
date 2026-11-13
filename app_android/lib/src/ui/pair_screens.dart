@@ -129,7 +129,7 @@ class _Viewfinder extends StatelessWidget {
         width: 250,
         height: 250,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: MRadius.small,
           border: Border.all(color: Colors.white, width: 3),
           boxShadow: const [
             // A wide soft shadow darkens everything outside the frame.
@@ -344,7 +344,7 @@ class _CodeBoxes extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: MColors.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: MRadius.small,
           border: Border.all(
             color: error
                 ? MColors.bad.withValues(alpha: 0.6)
@@ -452,7 +452,7 @@ class _KeypadKeyState extends State<_KeypadKey> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: _pressed ? MColors.surfaceHigh : MColors.surface,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: MRadius.small,
           border: Border.all(color: MColors.border),
         ),
         child: widget.label == '<'

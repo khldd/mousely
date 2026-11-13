@@ -8,6 +8,7 @@ import 'package:mousely_ui/mousely_ui.dart';
 import '../connection.dart';
 import '../gestures/gesture_engine.dart';
 import '../storage.dart';
+import 'keys.dart';
 
 /// Presentation controls: the half of Mousely you use standing up.
 ///
@@ -153,44 +154,45 @@ class _PresentationPanelState extends State<PresentationPanel> {
     final elapsed = started == null ? null : DateTime.now().difference(started);
     String two(int n) => n.toString().padLeft(2, '0');
 
-    return Row(
+    final clock = elapsed == null
+        ? 'Ready · start the show from here'
+        : 'Talking ${elapsed.inHours > 0 ? '${elapsed.inHours}:' : ''}'
+              '${two(elapsed.inMinutes % 60)}:${two(elapsed.inSeconds % 60)}';
+
+    return Column(
       children: [
-        Expanded(
-          child: MButton(
-            label: started == null ? 'Start show' : 'Restart',
-            icon: Icons.play_arrow_rounded,
-            height: 48,
-            onPressed: _startShow,
+        Semantics(
+          liveRegion: false,
+          label: elapsed == null
+              ? 'Presentation ready'
+              : 'Talking for ${elapsed.inMinutes} minutes',
+          child: PanelHeader(
+            title: 'Present',
+            status: clock,
+            tint: elapsed == null ? MColors.accent : MColors.laser,
           ),
         ),
-        const SizedBox(width: MSpace.sm),
-        Expanded(
-          child: MButton(
-            label: 'End show',
-            icon: Icons.stop_rounded,
-            height: 48,
-            onPressed: _endShow,
-          ),
-        ),
-        AnimatedSize(
-          duration: MMotion.medium,
-          child: elapsed == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(left: MSpace.md),
-                  child: Semantics(
-                    label: 'Talking for ${elapsed.inMinutes} minutes',
-                    child: Text(
-                      '${elapsed.inHours > 0 ? '${elapsed.inHours}:' : ''}'
-                      '${two(elapsed.inMinutes % 60)}:'
-                      '${two(elapsed.inSeconds % 60)}',
-                      style: MType.numeric.copyWith(
-                        fontSize: 18,
-                        color: MColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
+        const SizedBox(height: MSpace.md),
+        Row(
+          children: [
+            Expanded(
+              child: MButton(
+                label: started == null ? 'Start show' : 'Restart',
+                icon: Icons.play_arrow_sharp,
+                height: 48,
+                onPressed: _startShow,
+              ),
+            ),
+            const SizedBox(width: MSpace.sm),
+            Expanded(
+              child: MButton(
+                label: 'End show',
+                icon: Icons.stop_sharp,
+                height: 48,
+                onPressed: _endShow,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -203,7 +205,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
       children: [
         Expanded(
           child: _SlideButton(
-            icon: Icons.chevron_left_rounded,
+            icon: Icons.chevron_left_sharp,
             label: 'Back',
             onPressed: () {
               link.slide(proto.SlideAction.previous);
@@ -215,7 +217,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
         Expanded(
           flex: 2,
           child: _SlideButton(
-            icon: Icons.chevron_right_rounded,
+            icon: Icons.chevron_right_sharp,
             label: 'Next',
             primary: true,
             onPressed: () {
@@ -232,7 +234,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
     children: [
       Expanded(
         child: _Toggle(
-          icon: Icons.gps_fixed_rounded,
+          icon: Icons.gps_fixed_sharp,
           label: 'Pointer',
           active: state.pointerVisible,
           tint: MColors.laser,
@@ -242,7 +244,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
       const SizedBox(width: MSpace.sm),
       Expanded(
         child: _Toggle(
-          icon: Icons.dark_mode_rounded,
+          icon: Icons.dark_mode_sharp,
           label: 'Black',
           active: _blackActive,
           onTap: () {
@@ -258,7 +260,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
       const SizedBox(width: MSpace.sm),
       Expanded(
         child: _Toggle(
-          icon: Icons.light_mode_rounded,
+          icon: Icons.light_mode_sharp,
           label: 'White',
           active: _whiteActive,
           onTap: () {
@@ -275,8 +277,8 @@ class _PresentationPanelState extends State<PresentationPanel> {
       Expanded(
         child: _Toggle(
           icon: state.dndEnabled
-              ? Icons.notifications_off_rounded
-              : Icons.notifications_none_rounded,
+              ? Icons.notifications_off_sharp
+              : Icons.notifications_none_sharp,
           label: 'Quiet',
           active: state.dndEnabled,
           tint: MColors.warn,
@@ -305,7 +307,7 @@ class _PresentationPanelState extends State<PresentationPanel> {
             _haptic();
           },
           child: MIconTile(
-            muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            muted ? Icons.volume_off_sharp : Icons.volume_up_sharp,
             color: muted ? MColors.bad : MColors.textSecondary,
             size: 44,
           ),
@@ -365,18 +367,18 @@ class _PresentationPanelState extends State<PresentationPanel> {
     return Row(
       children: [
         media(
-          Icons.skip_previous_rounded,
+          Icons.skip_previous_sharp,
           'Previous track',
           proto.MediaAction.previous,
         ),
         const SizedBox(width: MSpace.sm),
         media(
-          Icons.play_arrow_rounded,
+          Icons.play_arrow_sharp,
           'Play or pause',
           proto.MediaAction.playPause,
         ),
         const SizedBox(width: MSpace.sm),
-        media(Icons.skip_next_rounded, 'Next track', proto.MediaAction.next),
+        media(Icons.skip_next_sharp, 'Next track', proto.MediaAction.next),
       ],
     );
   }
@@ -440,7 +442,7 @@ class _AimPadState extends State<_AimPad> implements GestureSink {
   static const _styles = [
     MChoice('dot', 'Dot', icon: Icons.circle),
     MChoice('ring', 'Ring', icon: Icons.radio_button_unchecked),
-    MChoice('spot', 'Spotlight', icon: Icons.highlight_rounded),
+    MChoice('spot', 'Spotlight', icon: Icons.highlight_sharp),
   ];
 
   @override
@@ -463,7 +465,7 @@ class _AimPadState extends State<_AimPad> implements GestureSink {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.gps_fixed_rounded,
+                    Icons.gps_fixed_sharp,
                     color: MColors.laser.withValues(alpha: 0.7),
                     size: 28,
                   ),
@@ -524,12 +526,12 @@ class _SlideButton extends StatelessWidget {
           Icon(
             icon,
             size: primary ? 60 : 46,
-            color: primary ? Colors.white : MColors.textSecondary,
+            color: primary ? MColors.onAccent : MColors.textSecondary,
           ),
           Text(
-            label,
+            label.toUpperCase(),
             style: MType.button.copyWith(
-              color: primary ? Colors.white : MColors.textSecondary,
+              color: primary ? MColors.onAccent : MColors.textSecondary,
             ),
           ),
         ],
@@ -583,12 +585,11 @@ class _Toggle extends StatelessWidget {
             Icon(icon, size: 22, color: active ? tint : MColors.textSecondary),
             const SizedBox(height: MSpace.xs),
             Text(
-              label,
+              label.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: MType.caption.copyWith(
+              style: MType.label.copyWith(
                 color: active ? tint : MColors.textSecondary,
-                fontWeight: FontWeight.w600,
               ),
             ),
           ],

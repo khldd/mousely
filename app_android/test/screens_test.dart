@@ -5,7 +5,11 @@ import 'package:mousely/src/discovery.dart';
 import 'package:mousely/src/storage.dart';
 import 'package:mousely/src/ui/connect_screen.dart';
 import 'package:mousely/src/ui/control_screen.dart';
+import 'package:mousely/src/ui/claude_panel.dart';
+import 'package:mousely/src/ui/gamepad_panel.dart';
 import 'package:mousely/src/ui/gesture_guide.dart';
+import 'package:mousely/src/ui/media_panel.dart';
+import 'package:mousely/src/ui/presentation.dart';
 import 'package:mousely/src/ui/settings_screen.dart';
 import 'package:mousely_ui/mousely_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,7 +72,7 @@ void main() {
           entry.value,
           scale,
         );
-        expect(find.text('Scan the code on your PC'), findsOneWidget);
+        expect(find.text('SCAN THE CODE ON YOUR PC'), findsOneWidget);
         await _settle(tester);
       });
 
@@ -80,7 +84,7 @@ void main() {
           scale,
         );
         // Not connected in this test, so the reconnect overlay is up.
-        expect(find.text('Choose another PC'), findsOneWidget);
+        expect(find.text('CHOOSE ANOTHER PC'), findsOneWidget);
         await _settle(tester);
       });
 
@@ -101,17 +105,34 @@ void main() {
     }
   }
 
-  testWidgets('the presenter is reachable and lays out', (tester) async {
-    await pump(
-      tester,
-      ControlScreen(link: link, storage: storage),
-      const Size(360, 760),
-      1,
-    );
-    await tester.tap(find.text('Present'), warnIfMissed: false);
-    await tester.pump(const Duration(milliseconds: 400));
-    await _settle(tester);
-  });
+  final panels = <String, Widget Function()>{
+    'presenter': () => PresentationPanel(
+      link: link,
+      settings: storage.settings,
+      onSettingsChanged: storage.saveSettings,
+    ),
+    'gamepad': () => GamepadPanel(link: link),
+    'media remote': () => MediaPanel(link: link),
+    'Claude remote': () => ClaudePanel(link: link),
+  };
+  for (final panel in panels.entries) {
+    for (final entry in sizes.entries) {
+      for (final scale in scales) {
+        testWidgets(
+          'the ${panel.key} lays out — ${entry.key} at ${scale}x text',
+          (tester) async {
+            await pump(
+              tester,
+              Scaffold(body: SafeArea(child: panel.value())),
+              entry.value,
+              scale,
+            );
+            await _settle(tester);
+          },
+        );
+      }
+    }
+  }
 
   testWidgets('changing a setting reaches the saved settings', (tester) async {
     var changes = 0;

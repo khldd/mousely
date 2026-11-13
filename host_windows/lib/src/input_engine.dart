@@ -490,6 +490,72 @@ class InputEngine {
     }
   }
 
+  /// Media remote buttons, mapped to the keys YouTube, Netflix, VLC and most
+  /// players share.
+  void remote(proto.RemoteAction action) {
+    switch (action) {
+      case proto.RemoteAction.playPause:
+        pressKey(VK_MEDIA_PLAY_PAUSE);
+      case proto.RemoteAction.previous:
+        pressKey(VK_MEDIA_PREV_TRACK);
+      case proto.RemoteAction.next:
+        pressKey(VK_MEDIA_NEXT_TRACK);
+      case proto.RemoteAction.stop:
+        pressKey(VK_MEDIA_STOP);
+      case proto.RemoteAction.seekBack:
+        pressKey(VK_LEFT);
+      case proto.RemoteAction.seekForward:
+        pressKey(VK_RIGHT);
+      case proto.RemoteAction.jumpBack:
+        pressKey(const VIRTUAL_KEY(0x4A)); // J
+      case proto.RemoteAction.jumpForward:
+        pressKey(const VIRTUAL_KEY(0x4C)); // L
+      case proto.RemoteAction.fullscreen:
+        pressKey(const VIRTUAL_KEY(0x46)); // F
+      case proto.RemoteAction.exitFullscreen:
+        pressKey(VK_ESCAPE);
+      case proto.RemoteAction.captions:
+        pressKey(const VIRTUAL_KEY(0x43)); // C
+      case proto.RemoteAction.mute:
+        pressKey(VK_VOLUME_MUTE);
+      case proto.RemoteAction.slower:
+        pressKey(VK_OEM_COMMA, modifiers: [VK_SHIFT]);
+      case proto.RemoteAction.faster:
+        pressKey(VK_OEM_PERIOD, modifiers: [VK_SHIFT]);
+    }
+  }
+
+  /// Keys for the Claude remote, pressed in whichever Claude window was just
+  /// brought to the front.
+  void claudeKey(proto.ClaudeAction action) {
+    switch (action) {
+      case proto.ClaudeAction.approve:
+        pressKey(const VIRTUAL_KEY(0x31)); // 1
+      case proto.ClaudeAction.approveAlways:
+        pressKey(const VIRTUAL_KEY(0x32)); // 2
+      case proto.ClaudeAction.reject:
+      case proto.ClaudeAction.interrupt:
+        pressKey(VK_ESCAPE);
+      case proto.ClaudeAction.cycleMode:
+        pressKey(VK_TAB, modifiers: [VK_SHIFT]);
+      case proto.ClaudeAction.up:
+        pressKey(VK_UP);
+      case proto.ClaudeAction.down:
+        pressKey(VK_DOWN);
+      case proto.ClaudeAction.enter:
+        pressKey(VK_RETURN);
+      case proto.ClaudeAction.scrollUp:
+        pressKey(VK_PRIOR);
+      case proto.ClaudeAction.scrollDown:
+        pressKey(VK_NEXT);
+      case proto.ClaudeAction.list:
+      case proto.ClaudeAction.focus:
+      case proto.ClaudeAction.prompt:
+      case proto.ClaudeAction.type:
+        break;
+    }
+  }
+
   void special(proto.SpecialKey key) {
     switch (key) {
       case proto.SpecialKey.escape:

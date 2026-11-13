@@ -16,7 +16,7 @@ void main() {
     await tester.pumpWidget(
       _host(MButton(label: 'Pair', onPressed: () => taps++)),
     );
-    await tester.tap(find.text('Pair'));
+    await tester.tap(find.text('PAIR'));
     await tester.pumpAndSettle();
     expect(taps, 1);
     expect(find.bySemanticsLabel('Pair'), findsWidgets);
@@ -35,8 +35,8 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Off'));
-    await tester.tap(find.text('Busy'));
+    await tester.tap(find.text('OFF'));
+    await tester.tap(find.text('BUSY'));
     await tester.pump();
     expect(taps, 0);
   });
@@ -57,8 +57,8 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Trackpad'));
-    await tester.tap(find.text('Present'));
+    await tester.tap(find.text('TRACKPAD'));
+    await tester.tap(find.text('PRESENT'));
     await tester.pumpAndSettle();
     expect(picked, [1]);
   });
@@ -134,5 +134,48 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the dock switches tabs and marks the selected one', (
+    tester,
+  ) async {
+    final picked = <int>[];
+    await tester.pumpWidget(
+      _host(
+        SizedBox(
+          width: 360,
+          height: 60,
+          child: MDock<int>(
+            value: 0,
+            items: const [
+              MDockItem(0, Icons.touch_app, 'Pad'),
+              MDockItem(1, Icons.games, 'Game'),
+            ],
+            onChanged: picked.add,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('GAME'));
+    await tester.tap(find.text('PAD'));
+    await tester.pump();
+    expect(picked, [1]);
+  });
+
+  testWidgets('the square toggle flips', (tester) async {
+    var value = false;
+    await tester.pumpWidget(
+      _host(
+        StatefulBuilder(
+          builder: (context, setState) => MToggle(
+            value: value,
+            onChanged: (v) => setState(() => value = v),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(MToggle));
+    await tester.pumpAndSettle();
+    expect(value, isTrue);
   });
 }

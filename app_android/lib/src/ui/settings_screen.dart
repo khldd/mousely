@@ -80,11 +80,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          const SliverAppBar.large(
-            title: Text('Settings'),
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 64,
             backgroundColor: MColors.background,
             surfaceTintColor: Colors.transparent,
+            title: Text('SETTINGS', style: MType.headline),
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(),
+            ),
           ),
+          const SliverToBoxAdapter(child: SizedBox(height: MSpace.lg)),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
               MSpace.lg,
@@ -264,7 +271,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     MTile(
                       title: 'Gesture guide',
                       subtitle: 'See every gesture in motion',
-                      icon: Icons.gesture_rounded,
+                      icon: Icons.gesture_sharp,
                       iconColor: MColors.accent,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -329,12 +336,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         subtitle:
                             '${host.lastAddress} · encrypted, '
                             'identity verified',
-                        icon: Icons.verified_user_rounded,
+                        icon: Icons.verified_user_sharp,
                         iconColor: MColors.good,
                       ),
                       MTile(
                         title: 'Disconnect',
-                        icon: Icons.link_off_rounded,
+                        icon: Icons.link_off_sharp,
                         onTap: () {
                           widget.link.disconnect();
                           Navigator.of(context).pop();
@@ -343,7 +350,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       MTile(
                         title: 'Forget this PC',
                         subtitle: 'You will need to pair again',
-                        icon: Icons.delete_outline_rounded,
+                        icon: Icons.delete_outline_sharp,
                         destructive: true,
                         onTap: _forgetHost,
                       ),

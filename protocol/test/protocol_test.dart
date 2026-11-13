@@ -47,6 +47,18 @@ void main() {
       const GestureCommand(GestureAction.taskView),
       const GestureCommand(GestureAction.switcherNext),
       const ZoomCommand(-1.5),
+      const GamepadState(
+        buttons: GamepadState.a,
+        leftX: -32768,
+        rightTrigger: 255,
+      ),
+      const RemoteCommand(RemoteAction.jumpForward),
+      const ClaudeCommand(
+        ClaudeAction.prompt,
+        windowId: '42',
+        text: 'run the tests',
+      ),
+      const ClaudeCommand(ClaudeAction.approve),
       const FeelSettings(
         acceleration: 0.5,
         scrollSpeed: 1.2,
@@ -84,6 +96,15 @@ void main() {
       const KeyboardHint(textFieldFocused: false),
       const Pong(7),
       const HostError('nope'),
+      const ClaudeWindows([
+        ClaudeWindowInfo(
+          id: '1',
+          kind: ClaudeKind.code,
+          title: 'Fix tests',
+          active: true,
+        ),
+        ClaudeWindowInfo(id: '2', kind: ClaudeKind.desktop, title: 'Claude'),
+      ]),
     ];
 
     for (final m in samples) {
@@ -202,6 +223,39 @@ void main() {
         () => Codec.decodeClientBinary([9, 0, 0, 0, 0, 0, 0]),
         throwsA(isA<ProtocolError>()),
       );
+    });
+  });
+
+  group('binary gamepad frames', () {
+    test('round-trip every field, including the extremes', () {
+      const state = GamepadState(
+        buttons: GamepadState.a | GamepadState.dpadLeft | GamepadState.guide,
+        leftTrigger: 255,
+        rightTrigger: 7,
+        leftX: -32768,
+        leftY: 32767,
+        rightX: 1,
+        rightY: -1,
+      );
+      final bytes = Codec.encodeGamepad(state);
+      expect(bytes, hasLength(Codec.gamepadFrameLength));
+      expect(Codec.decodeClientBinary(bytes), state);
+    });
+
+    test('reject the wrong length', () {
+      expect(
+        () => Codec.decodeClientBinary([3, 0, 0]),
+        throwsA(isA<ProtocolError>()),
+      );
+    });
+
+    test('JSON values are clamped into range', () {
+      final s =
+          Codec.decodeClient('{"t":"pad","b":999999,"lt":-4,"lx":99999999}')
+              as GamepadState;
+      expect(s.buttons, 0xFFFF);
+      expect(s.leftTrigger, 0);
+      expect(s.leftX, 32767);
     });
   });
 

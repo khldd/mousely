@@ -115,11 +115,18 @@ class _GestureGuideScreenState extends State<GestureGuideScreen>
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          const SliverAppBar.large(
-            title: Text('Gestures'),
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 64,
             backgroundColor: MColors.background,
             surfaceTintColor: Colors.transparent,
+            title: Text('GESTURES', style: MType.headline),
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(),
+            ),
           ),
+          const SliverToBoxAdapter(child: SizedBox(height: MSpace.lg)),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
               MSpace.lg,
@@ -230,21 +237,16 @@ class _DemoPainter extends CustomPainter {
     for (var i = 0; i < demo.fingers; i++) {
       final p = center + Offset((first + i) * gap, 0);
       if (frame.down) {
-        canvas.drawCircle(
-          p,
-          18,
+        canvas.drawRect(
+          Rect.fromCenter(center: p, width: 30, height: 30),
           Paint()
-            ..shader = RadialGradient(
-              colors: [
-                MColors.accent.withValues(alpha: 0.45),
-                MColors.accent.withValues(alpha: 0),
-              ],
-            ).createShader(Rect.fromCircle(center: p, radius: 18)),
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = MColors.accent,
         );
       }
-      canvas.drawCircle(
-        p,
-        7,
+      canvas.drawRect(
+        Rect.fromCenter(center: p, width: 12, height: 12),
         Paint()
           ..color = frame.down
               ? MColors.accent

@@ -103,16 +103,16 @@ class MButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (
-      Color? fill,
+      Color fill,
       Gradient? gradient,
       Color fg,
       Color border,
     ) = switch (kind) {
       MButtonKind.primary => (
+        MColors.accent,
         null,
-        MColors.brandGradient,
-        Colors.white,
-        Colors.transparent,
+        MColors.onAccent,
+        MColors.accent,
       ),
       MButtonKind.secondary => (
         MColors.surface,
@@ -149,7 +149,7 @@ class MButton extends StatelessWidget {
         if (busy || icon != null) const SizedBox(width: MSpace.sm),
         Flexible(
           child: Text(
-            label,
+            label.toUpperCase(),
             overflow: TextOverflow.ellipsis,
             style: MType.button.copyWith(color: fg),
           ),
@@ -169,9 +169,6 @@ class MButton extends StatelessWidget {
           gradient: gradient,
           borderRadius: MRadius.medium,
           border: Border.all(color: border),
-          boxShadow: kind == MButtonKind.primary && onPressed != null
-              ? MElevation.glow(MColors.accent, strength: 0.25)
-              : null,
         ),
         child: content,
       ),
@@ -286,7 +283,7 @@ class MIconTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: tint.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(size * 0.3),
+        borderRadius: MRadius.small,
       ),
       child: Icon(icon, size: size * 0.52, color: tint),
     );
@@ -353,7 +350,7 @@ class MTile extends StatelessWidget {
             trailing!,
           ] else if (onTap != null)
             const Icon(
-              Icons.chevron_right_rounded,
+              Icons.chevron_right_sharp,
               color: MColors.textMuted,
               size: 22,
             ),
@@ -395,7 +392,7 @@ class MSwitchTile extends StatelessWidget {
         HapticFeedback.selectionClick();
         onChanged(!value);
       },
-      trailing: Switch(value: value, onChanged: onChanged),
+      trailing: MToggle(value: value, onChanged: onChanged),
     ),
   );
 }
@@ -517,7 +514,7 @@ class MChoiceTile<T> extends StatelessWidget {
             ),
           ),
           const Icon(
-            Icons.unfold_more_rounded,
+            Icons.unfold_more_sharp,
             size: 18,
             color: MColors.textMuted,
           ),
@@ -572,7 +569,7 @@ Future<MChoice<T>?> showMChoiceSheet<T>(
               trailing: AnimatedOpacity(
                 opacity: choice.value == selected ? 1 : 0,
                 duration: MMotion.fast,
-                child: const Icon(Icons.check_rounded, color: MColors.accent),
+                child: const Icon(Icons.check_sharp, color: MColors.accent),
               ),
               onTap: () => Navigator.of(context).pop(choice),
             ),
@@ -602,10 +599,10 @@ class MSegmented<T> extends StatelessWidget {
     final index = segments.indexWhere((s) => s.value == value);
     return Container(
       height: height,
-      padding: const EdgeInsets.all(MSpace.xs),
+      padding: const EdgeInsets.all(MSpace.xxs),
       decoration: const BoxDecoration(
         color: MColors.surface,
-        borderRadius: MRadius.pill,
+        borderRadius: MRadius.small,
         border: Border.fromBorderSide(BorderSide(color: MColors.border)),
       ),
       child: LayoutBuilder(
@@ -621,11 +618,7 @@ class MSegmented<T> extends StatelessWidget {
                 bottom: 0,
                 width: width,
                 child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: MColors.surfaceTop,
-                    borderRadius: MRadius.pill,
-                    boxShadow: MElevation.floating,
-                  ),
+                  decoration: BoxDecoration(color: MColors.accent),
                 ),
               ),
               Row(
@@ -647,9 +640,9 @@ class MSegmented<T> extends StatelessWidget {
                           child: AnimatedDefaultTextStyle(
                             duration: MMotion.medium,
                             style: MType.button.copyWith(
-                              fontSize: 14,
+                              fontSize: 12,
                               color: segment.value == value
-                                  ? MColors.textPrimary
+                                  ? MColors.onAccent
                                   : MColors.textMuted,
                             ),
                             child: Row(
@@ -660,14 +653,14 @@ class MSegmented<T> extends StatelessWidget {
                                     segment.icon,
                                     size: 18,
                                     color: segment.value == value
-                                        ? MColors.accent
+                                        ? MColors.onAccent
                                         : MColors.textMuted,
                                   ),
                                   const SizedBox(width: MSpace.sm - 2),
                                 ],
                                 Flexible(
                                   child: Text(
-                                    segment.label,
+                                    segment.label.toUpperCase(),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
@@ -754,7 +747,7 @@ class _MStatusDotState extends State<MStatusDot>
                   width: 8 + 10 * t,
                   height: 8 + 10 * t,
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+                    shape: BoxShape.rectangle,
                     color: widget.color.withValues(alpha: 0.35 * (1 - t)),
                   ),
                 ),
@@ -763,7 +756,7 @@ class _MStatusDotState extends State<MStatusDot>
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  shape: BoxShape.rectangle,
                   color: widget.color,
                   boxShadow: [
                     BoxShadow(
@@ -828,10 +821,10 @@ class MBanner extends StatelessWidget {
     final glyph =
         icon ??
         switch (kind) {
-          MBannerKind.info => Icons.info_outline_rounded,
-          MBannerKind.warning => Icons.warning_amber_rounded,
-          MBannerKind.error => Icons.error_outline_rounded,
-          MBannerKind.success => Icons.check_circle_outline_rounded,
+          MBannerKind.info => Icons.info_outline_sharp,
+          MBannerKind.warning => Icons.warning_amber_sharp,
+          MBannerKind.error => Icons.error_outline_sharp,
+          MBannerKind.success => Icons.check_circle_outline_sharp,
         };
 
     return Semantics(
@@ -905,12 +898,15 @@ class MBrandMark extends StatelessWidget {
     child: Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        gradient: MColors.brandGradient,
-        borderRadius: BorderRadius.circular(size * 0.29),
-        boxShadow: MElevation.glow(MColors.accent),
+      decoration: const BoxDecoration(
+        color: MColors.accent,
+        borderRadius: MRadius.small,
       ),
-      child: Icon(Icons.mouse_rounded, size: size * 0.5, color: Colors.white),
+      child: Icon(
+        Icons.mouse_outlined,
+        size: size * 0.52,
+        color: MColors.onAccent,
+      ),
     ),
   );
 }
@@ -1004,4 +1000,147 @@ class MDebouncer {
   }
 
   void dispose() => _timer?.cancel();
+}
+
+/// A square on/off switch, to match the squared look.
+class MToggle extends StatelessWidget {
+  const MToggle({required this.value, required this.onChanged, super.key});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    toggled: value,
+    child: GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onChanged(!value);
+      },
+      child: AnimatedContainer(
+        duration: MMotion.fast,
+        curve: MMotion.standard,
+        width: 46,
+        height: 26,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: value ? MColors.accent : MColors.surfaceTop,
+          borderRadius: MRadius.small,
+          border: Border.all(color: value ? MColors.accent : MColors.border),
+        ),
+        child: AnimatedAlign(
+          duration: MMotion.fast,
+          curve: MMotion.standard,
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 18,
+            height: 18,
+            color: value ? MColors.onAccent : MColors.textMuted,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// One destination in [MDock].
+class MDockItem<T> {
+  const MDockItem(this.value, this.icon, this.label, {this.tint});
+
+  final T value;
+  final IconData icon;
+  final String label;
+
+  /// Fill for this tab when selected; the accent unless set.
+  final Color? tint;
+}
+
+/// The bottom navigation: a strip of square cells, the active one filled.
+class MDock<T> extends StatelessWidget {
+  const MDock({
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.vertical = false,
+    super.key,
+  });
+
+  final T value;
+  final List<MDockItem<T>> items;
+  final ValueChanged<T> onChanged;
+
+  /// A column down the side instead of a row along the bottom (landscape).
+  final bool vertical;
+
+  @override
+  Widget build(BuildContext context) {
+    final cells = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final selected = item.value == value;
+      final fill = item.tint ?? MColors.accent;
+      cells.add(
+        Expanded(
+          child: Semantics(
+            selected: selected,
+            button: true,
+            label: item.label,
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                if (selected) return;
+                HapticFeedback.selectionClick();
+                onChanged(item.value);
+              },
+              child: AnimatedContainer(
+                duration: MMotion.fast,
+                curve: MMotion.standard,
+                decoration: BoxDecoration(
+                  color: selected ? fill : Colors.transparent,
+                  border: i == 0
+                      ? null
+                      : vertical
+                      ? const Border(top: BorderSide(color: MColors.border))
+                      : const Border(left: BorderSide(color: MColors.border)),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      item.icon,
+                      size: 21,
+                      color: selected ? MColors.onAccent : MColors.textMuted,
+                    ),
+                    if (!vertical) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        style: MType.label.copyWith(
+                          fontSize: 9,
+                          letterSpacing: 0.8,
+                          color: selected
+                              ? MColors.onAccent
+                              : MColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Container(
+      decoration: const BoxDecoration(
+        color: MColors.surface,
+        border: Border.fromBorderSide(BorderSide(color: MColors.border)),
+      ),
+      child: vertical ? Column(children: cells) : Row(children: cells),
+    );
+  }
 }

@@ -13,11 +13,11 @@ ThemeData buildMouselyTheme() {
     surfaceContainerHigh: MColors.surfaceHigh,
     surfaceContainerHighest: MColors.surfaceTop,
     primary: MColors.accent,
-    onPrimary: Colors.white,
+    onPrimary: MColors.onAccent,
     primaryContainer: MColors.accentSoft,
     onPrimaryContainer: MColors.textPrimary,
     secondary: MColors.accent,
-    onSecondary: Colors.white,
+    onSecondary: MColors.onAccent,
     error: MColors.bad,
     onError: Colors.white,
     onSurface: MColors.textPrimary,
@@ -59,16 +59,18 @@ ThemeData buildMouselyTheme() {
     sliderTheme: const SliderThemeData(
       activeTrackColor: MColors.accent,
       inactiveTrackColor: MColors.surfaceTop,
-      thumbColor: Colors.white,
+      thumbColor: MColors.accent,
       overlayColor: MColors.accentSoft,
       trackHeight: 4,
-      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 9, elevation: 2),
+      thumbShape: SquareSliderThumb(),
+      trackShape: RectangularSliderTrackShape(),
       showValueIndicator: ShowValueIndicator.never,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (s) =>
-            s.contains(WidgetState.selected) ? Colors.white : MColors.textMuted,
+        (s) => s.contains(WidgetState.selected)
+            ? MColors.onAccent
+            : MColors.textMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected)
@@ -149,7 +151,7 @@ ThemeData buildMouselyTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: MColors.accent,
-        foregroundColor: Colors.white,
+        foregroundColor: MColors.onAccent,
         textStyle: MType.button,
         shape: const RoundedRectangleBorder(borderRadius: MRadius.medium),
         padding: const EdgeInsets.symmetric(
@@ -189,4 +191,43 @@ ThemeData buildMouselyTheme() {
       },
     ),
   );
+}
+
+/// A square slider handle, to match the squared look.
+class SquareSliderThumb extends SliderComponentShape {
+  const SquareSliderThumb({this.size = 16});
+
+  final double size;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => Size(size, size);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final grow = 1 + 0.25 * activationAnimation.value;
+    final rect = Rect.fromCenter(
+      center: center,
+      width: size * grow,
+      height: size * grow,
+    );
+    context.canvas
+      ..drawRect(
+        rect,
+        Paint()..color = sliderTheme.thumbColor ?? MColors.accent,
+      )
+      ..drawRect(rect.deflate(size * 0.32), Paint()..color = MColors.onAccent);
+  }
 }

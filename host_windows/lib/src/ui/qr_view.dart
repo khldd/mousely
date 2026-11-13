@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mousely_ui/mousely_ui.dart';
 import 'package:qr/qr.dart';
 
 /// Draws [data] as a QR code. Dark modules on a white quiet zone, because
@@ -27,7 +28,7 @@ class QrView extends StatelessWidget {
         padding: EdgeInsets.all(size * 0.06),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: MRadius.small,
         ),
         child: CustomPaint(painter: _QrPainter(image)),
       ),

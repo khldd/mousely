@@ -190,7 +190,7 @@ class _HostHomeState extends State<HostHome> {
             const SizedBox(width: 12),
             MButton(
               label: 'Pair a phone',
-              icon: Icons.qr_code_2_rounded,
+              icon: Icons.qr_code_2_sharp,
               kind: MButtonKind.primary,
               expand: false,
               height: 46,
@@ -215,13 +215,8 @@ class _HostHomeState extends State<HostHome> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF1B2440), MouselyTheme.surface],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: MouselyTheme.accent.withValues(alpha: 0.45)),
+        color: MColors.surface,
+        border: Border.all(color: MColors.accent, width: 1.5),
       ),
       child: Column(
         children: [
@@ -273,7 +268,7 @@ class _HostHomeState extends State<HostHome> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: MouselyTheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: MRadius.small,
         border: Border.all(color: MouselyTheme.warn.withValues(alpha: 0.6)),
       ),
       child: Column(
@@ -585,7 +580,7 @@ class _HostHomeState extends State<HostHome> {
       MSwitchTile(
         title: 'Start with Windows',
         subtitle: 'Runs quietly in the tray after you sign in',
-        icon: Icons.power_settings_new_rounded,
+        icon: Icons.power_settings_new_sharp,
         value: Autostart.enabled,
         onChanged: (on) {
           if (!Autostart.set(on)) {
@@ -601,7 +596,7 @@ class _HostHomeState extends State<HostHome> {
         subtitle:
             'Speed, acceleration and scrolling are set on the phone, '
             'under Settings › Feel, so they follow it to any PC.',
-        icon: Icons.tune_rounded,
+        icon: Icons.tune_sharp,
       ),
     ],
   );
@@ -668,7 +663,7 @@ class _HostHomeState extends State<HostHome> {
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: MouselyTheme.bad.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: MRadius.small,
       border: Border.all(color: MouselyTheme.bad.withValues(alpha: 0.4)),
     ),
     child: Row(

@@ -7,7 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:mousely_protocol/mousely_protocol.dart' as proto;
 
 import 'audit_log.dart';
+import 'claude_windows.dart';
 import 'focus_detector.dart';
+import 'gamepad.dart';
 import 'input_engine.dart';
 import 'net_interfaces.dart';
 import 'notification_controller.dart';
@@ -47,6 +49,9 @@ class ConnectedClient {
 
   Timer? helloTimer;
   Timer? focusTimer;
+
+  /// Centres the gamepad if the phone stops sending while a stick is held.
+  Timer? padWatchdog;
 
   /// The last focus answer this phone was told about, so it only hears about
   /// changes. Null until the first click, which always reports.
@@ -233,6 +238,12 @@ class MouselyServer extends ChangeNotifier {
   Timer? _pairingTimer;
 
   FocusDetector? _focus;
+
+  /// The phone's gamepad, as a virtual Xbox controller or keyboard keys.
+  late final GamepadOutput gamepad = GamepadOutput(input);
+
+  /// Finds and focuses Claude Desktop and Claude Code windows.
+  final ClaudeWindowFinder claude = ClaudeWindowFinder();
 
   /// Focus does not land the instant the click is injected, so the check waits
   /// for the application to finish reacting. Long enough for a browser to move
@@ -1042,8 +1053,11 @@ class MouselyServer extends ChangeNotifier {
     _clientListener.remove(client);
     client.helloTimer?.cancel();
     client.focusTimer?.cancel();
+    client.padWatchdog?.cancel();
 
-    // A phone that vanishes mid-drag must not leave the button held down.
+    // A phone that vanishes mid-drag must not leave the button held down,
+    // nor a gamepad stick pushed.
+    gamepad.release();
     input.releaseAll();
 
     if (client.ready) {
@@ -1173,9 +1187,85 @@ class MouselyServer extends ChangeNotifier {
           input.scrollSpeed = message.scrollSpeed.clamp(0.3, 3.0);
         }
         input.naturalScrolling = message.naturalScrolling;
+      case proto.GamepadState():
+        if (!may(Permission.pointer)) return;
+        client.padWatchdog?.cancel();
+        gamepad.apply(message);
+        if (message.isAnalogActive || !message.isNeutral) {
+          // The phone streams state while anything is held. Silence means it
+          // went away mid-press: let go rather than run forever.
+          client.padWatchdog = Timer(_padTimeout, () {
+            gamepad.apply(const proto.GamepadState());
+          });
+        }
+      case proto.RemoteCommand():
+        if (!may(Permission.presentation)) return;
+        input.remote(message.action);
+      case proto.ClaudeCommand():
+        if (!may(Permission.keyboard)) return;
+        unawaited(_handleClaude(client, message));
       case proto.Ping():
         client.send(proto.Pong(message.seq));
     }
+  }
+
+  /// A held button or stick is re-sent at least this often by the phone.
+  static const _padTimeout = Duration(milliseconds: 600);
+
+  Future<void> _handleClaude(
+    ConnectedClient client,
+    proto.ClaudeCommand command,
+  ) async {
+    void sendList() {
+      final windows = claude.find();
+      final front = claude.foreground;
+      client.send(
+        proto.ClaudeWindows([
+          for (final w in windows)
+            proto.ClaudeWindowInfo(
+              id: w.id,
+              kind: w.kind,
+              title: w.title.length > 120 ? w.title.substring(0, 120) : w.title,
+              active: w.handle == front,
+            ),
+        ]),
+      );
+    }
+
+    if (command.action == proto.ClaudeAction.list) {
+      sendList();
+      return;
+    }
+
+    final window = claude.resolve(command.windowId);
+    if (window == null) {
+      client.send(const proto.HostError('No Claude window is open on the PC.'));
+      sendList();
+      return;
+    }
+    claude.focus(window);
+    // Give the window a moment to take keyboard focus before typing into it.
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (!_clients.contains(client)) return;
+
+    switch (command.action) {
+      case proto.ClaudeAction.prompt:
+      case proto.ClaudeAction.type:
+        final text = command.text ?? '';
+        if (text.length > _maxTextLength) {
+          client.send(const proto.HostError('That is too much text at once.'));
+          return;
+        }
+        if (text.isNotEmpty) input.typeText(text);
+        if (command.action == proto.ClaudeAction.prompt) {
+          input.claudeKey(proto.ClaudeAction.enter);
+        }
+      case proto.ClaudeAction.focus:
+        break;
+      default:
+        input.claudeKey(command.action);
+    }
+    sendList();
   }
 
   /// A motion delta that is safe to hand to the input engine, or null if the
@@ -1290,6 +1380,7 @@ class MouselyServer extends ChangeNotifier {
     muted: volume?.muted ?? false,
     dndEnabled: notifications.silenced,
     pointerVisible: _pointerVisible,
+    virtualPad: gamepad.virtualAvailable,
   );
 
   bool _pointerVisible = false;

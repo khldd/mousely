@@ -6,12 +6,15 @@ import 'package:mousely_ui/mousely_ui.dart';
 import '../connection.dart';
 import '../storage.dart';
 import '../text_diff.dart';
+import 'claude_panel.dart';
+import 'gamepad_panel.dart';
 import 'gesture_guide.dart';
+import 'media_panel.dart';
 import 'presentation.dart';
 import 'settings_screen.dart';
 import 'trackpad.dart';
 
-enum _Mode { trackpad, present }
+enum _Tab { trackpad, present, gamepad, media, claude }
 
 /// The screen you spend your time on: the trackpad and the presenter.
 ///
@@ -29,7 +32,10 @@ class ControlScreen extends StatefulWidget {
 }
 
 class _ControlScreenState extends State<ControlScreen> {
-  _Mode _mode = _Mode.trackpad;
+  _Tab _tab = _Tab.trackpad;
+
+  /// Where the gamepad's exit button goes back to.
+  _Tab _beforeGamepad = _Tab.trackpad;
   final _trackpadKey = GlobalKey<TrackpadSurfaceState>();
 
   bool _keyboardOpen = false;
@@ -63,6 +69,7 @@ class _ControlScreenState extends State<ControlScreen> {
 
   @override
   void dispose() {
+    if (_tab == _Tab.gamepad) _leaveGamepadMode();
     link.removeListener(_refresh);
     link.onKeyboardHint = null;
     super.dispose();
@@ -118,7 +125,7 @@ class _ControlScreenState extends State<ControlScreen> {
 
     if (_keyboardOpen || _autoKeyboardDeclined) return;
     // Presenting is a standing-up, no-typing mode.
-    if (_mode != _Mode.trackpad && !_isTablet(context)) return;
+    if (_tab != _Tab.trackpad) return;
     _openKeyboard(automatic: true);
   }
 
@@ -148,116 +155,134 @@ class _ControlScreenState extends State<ControlScreen> {
   }
 
   // -------------------------------------------------------------------------
-  // Layout
+  // Tabs
   // -------------------------------------------------------------------------
 
-  static bool _isTablet(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    return size.shortestSide >= 600 && size.width >= 840;
+  void _setTab(_Tab tab) {
+    if (tab == _tab) return;
+    if (tab == _Tab.gamepad) {
+      _beforeGamepad = _tab;
+      // A controller is held sideways and uses the whole screen.
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else if (_tab == _Tab.gamepad) {
+      _leaveGamepadMode();
+    }
+    setState(() => _tab = tab);
   }
+
+  void _leaveGamepadMode() {
+    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  static const _tabs = [
+    MDockItem(_Tab.trackpad, Icons.touch_app_outlined, 'Pad'),
+    MDockItem(_Tab.present, Icons.co_present_outlined, 'Present'),
+    MDockItem(_Tab.gamepad, Icons.sports_esports_outlined, 'Game'),
+    MDockItem(_Tab.media, Icons.play_circle_outline, 'Media'),
+    MDockItem(
+      _Tab.claude,
+      Icons.auto_awesome_outlined,
+      'Claude',
+      tint: MColors.claude,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
-    final tablet = _isTablet(context);
 
-    final trackpad = TrackpadSurface(
-      key: _trackpadKey,
-      link: link,
-      settings: settings,
-      buttonsBeside: landscape && !tablet,
-    );
-    final presenter = PresentationPanel(
-      link: link,
-      settings: settings,
-      onSettingsChanged: widget.storage.saveSettings,
-    );
-
-    final Widget body;
-    if (tablet) {
-      body = Padding(
-        padding: const EdgeInsets.fromLTRB(MSpace.lg, 0, MSpace.lg, MSpace.lg),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: trackpad),
-            const SizedBox(width: MSpace.lg),
-            SizedBox(width: 380, child: presenter),
-          ],
+    if (_tab == _Tab.gamepad) {
+      return Scaffold(
+        body: SafeArea(
+          child: Stack(
+            children: [
+              GamepadPanel(link: link, onExit: () => _setTab(_beforeGamepad)),
+              _ReconnectOverlay(link: link),
+            ],
+          ),
         ),
-      );
-    } else {
-      body = AnimatedSwitcher(
-        duration: MMotion.medium,
-        switchInCurve: MMotion.emphasized,
-        switchOutCurve: Curves.easeIn,
-        transitionBuilder: (child, animation) {
-          final fromRight = child.key == const ValueKey(_Mode.present);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween(
-                begin: Offset(fromRight ? 0.06 : -0.06, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          );
-        },
-        child: _mode == _Mode.trackpad
-            ? Padding(
-                key: const ValueKey(_Mode.trackpad),
-                padding: const EdgeInsets.fromLTRB(
-                  MSpace.lg,
-                  0,
-                  MSpace.lg,
-                  MSpace.lg,
-                ),
-                child: trackpad,
-              )
-            : KeyedSubtree(
-                key: const ValueKey(_Mode.present),
-                child: presenter,
-              ),
       );
     }
 
-    final modeSwitch = MSegmented<_Mode>(
-      value: _mode,
-      height: 42,
-      segments: const [
-        MChoice(_Mode.trackpad, 'Trackpad', icon: Icons.touch_app_rounded),
-        MChoice(_Mode.present, 'Present', icon: Icons.co_present_rounded),
+    final Widget page = switch (_tab) {
+      _Tab.trackpad => Padding(
+        padding: const EdgeInsets.fromLTRB(MSpace.lg, 0, MSpace.lg, MSpace.md),
+        child: TrackpadSurface(
+          key: _trackpadKey,
+          link: link,
+          settings: settings,
+          buttonsBeside: landscape,
+        ),
+      ),
+      _Tab.present => PresentationPanel(
+        link: link,
+        settings: settings,
+        onSettingsChanged: widget.storage.saveSettings,
+      ),
+      _Tab.media => MediaPanel(link: link),
+      _Tab.claude => ClaudePanel(link: link),
+      _Tab.gamepad => const SizedBox.shrink(),
+    };
+
+    final body = AnimatedSwitcher(
+      duration: MMotion.medium,
+      switchInCurve: MMotion.emphasized,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 0.02),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(key: ValueKey(_tab), child: page),
+    );
+
+    final dock = MDock<_Tab>(
+      value: _tab,
+      items: _tabs,
+      vertical: landscape,
+      onChanged: _setTab,
+    );
+
+    final content = Column(
+      children: [
+        _TopBar(
+          link: link,
+          onKeyboard: _openKeyboard,
+          onSettings: _openSettings,
+        ),
+        Expanded(child: body),
       ],
-      onChanged: (m) => setState(() => _mode = m),
     );
 
     return Scaffold(
       body: SafeArea(
         child: Stack(
           children: [
-            Column(
-              children: [
-                _TopBar(
-                  link: link,
-                  onKeyboard: _openKeyboard,
-                  onSettings: _openSettings,
-                  center: landscape && !tablet ? modeSwitch : null,
-                ),
-                if (!landscape && !tablet)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      MSpace.lg,
-                      0,
-                      MSpace.lg,
-                      MSpace.md,
-                    ),
-                    child: modeSwitch,
-                  ),
-                Expanded(child: body),
-              ],
-            ),
+            if (landscape)
+              Row(
+                children: [
+                  SizedBox(width: 60, child: dock),
+                  Expanded(child: content),
+                ],
+              )
+            else
+              Column(
+                children: [
+                  Expanded(child: content),
+                  SizedBox(height: 62, child: dock),
+                ],
+              ),
             _ReconnectOverlay(link: link),
           ],
         ),
@@ -273,78 +298,63 @@ class _TopBar extends StatelessWidget {
     required this.link,
     required this.onKeyboard,
     required this.onSettings,
-    this.center,
   });
 
   final MouselyLink link;
   final VoidCallback onKeyboard;
   final VoidCallback onSettings;
-  final Widget? center;
 
   @override
   Widget build(BuildContext context) {
     final connected = link.connected;
-    final status = Expanded(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        MSpace.lg,
+        MSpace.md,
+        MSpace.xs,
+        MSpace.md,
+      ),
       child: Row(
         children: [
           MStatusDot(
-            color: connected ? MColors.good : MColors.warn,
+            color: connected ? MColors.accent : MColors.warn,
             pulse: !connected,
           ),
           const SizedBox(width: MSpace.sm),
-          Flexible(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  link.currentHost?.hostName ?? 'PC',
+                  (link.currentHost?.hostName ?? 'PC').toUpperCase(),
                   overflow: TextOverflow.ellipsis,
                   style: MType.title,
                 ),
+                const SizedBox(height: 2),
                 // Only this line listens to latency, so a ping repaints one
                 // label rather than the screen.
                 ValueListenableBuilder<int?>(
                   valueListenable: link.latencyMs,
                   builder: (context, latency, _) => Text(
                     !connected
-                        ? 'Reconnecting…'
+                        ? 'RECONNECTING…'
                         : latency == null
-                        ? 'Connected · encrypted'
-                        : '$latency ms · encrypted',
-                    style: MType.caption.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                        ? 'CONNECTED · TLS'
+                        : '${latency.toString().padLeft(2, '0')} MS · TLS',
+                    style: MType.readout,
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        MSpace.xl,
-        MSpace.sm,
-        MSpace.sm,
-        MSpace.md,
-      ),
-      child: Row(
-        children: [
-          status,
-          if (center != null) ...[
-            SizedBox(width: 300, child: center),
-            const Spacer(),
-          ],
           IconButton(
             tooltip: 'Type on the PC',
-            icon: const Icon(Icons.keyboard_rounded),
+            icon: const Icon(Icons.keyboard_outlined),
             onPressed: onKeyboard,
           ),
           IconButton(
             tooltip: 'Settings',
-            icon: const Icon(Icons.tune_rounded),
+            icon: const Icon(Icons.tune),
             onPressed: onSettings,
           ),
         ],
@@ -530,22 +540,22 @@ class _KeyboardSheetState extends State<_KeyboardSheet> {
                 chip(
                   'Left',
                   () => _key(proto.SpecialKey.arrowLeft),
-                  icon: Icons.keyboard_arrow_left_rounded,
+                  icon: Icons.keyboard_arrow_left_sharp,
                 ),
                 chip(
                   'Up',
                   () => _key(proto.SpecialKey.arrowUp),
-                  icon: Icons.keyboard_arrow_up_rounded,
+                  icon: Icons.keyboard_arrow_up_sharp,
                 ),
                 chip(
                   'Down',
                   () => _key(proto.SpecialKey.arrowDown),
-                  icon: Icons.keyboard_arrow_down_rounded,
+                  icon: Icons.keyboard_arrow_down_sharp,
                 ),
                 chip(
                   'Right',
                   () => _key(proto.SpecialKey.arrowRight),
-                  icon: Icons.keyboard_arrow_right_rounded,
+                  icon: Icons.keyboard_arrow_right_sharp,
                 ),
                 chip('Home', () => _key(proto.SpecialKey.home)),
                 chip('End', () => _key(proto.SpecialKey.end)),

@@ -16,33 +16,27 @@ import '../storage.dart';
 (String, IconData) describeAction(
   proto.GestureAction action,
 ) => switch (action) {
-  proto.GestureAction.taskView => ('Task view', Icons.view_carousel_rounded),
-  proto.GestureAction.showDesktop => ('Desktop', Icons.desktop_windows_rounded),
-  proto.GestureAction.previousDesktop => (
-    'Previous desktop',
-    Icons.west_rounded,
-  ),
-  proto.GestureAction.nextDesktop => ('Next desktop', Icons.east_rounded),
+  proto.GestureAction.taskView => ('Task view', Icons.view_carousel_sharp),
+  proto.GestureAction.showDesktop => ('Desktop', Icons.desktop_windows_sharp),
+  proto.GestureAction.previousDesktop => ('Previous desktop', Icons.west_sharp),
+  proto.GestureAction.nextDesktop => ('Next desktop', Icons.east_sharp),
   proto.GestureAction.notifications => (
     'Notifications',
-    Icons.notifications_rounded,
+    Icons.notifications_sharp,
   ),
-  proto.GestureAction.quickSettings => ('Quick settings', Icons.tune_rounded),
-  proto.GestureAction.back => ('Back', Icons.arrow_back_rounded),
-  proto.GestureAction.forward => ('Forward', Icons.arrow_forward_rounded),
-  proto.GestureAction.snapLeft => ('Snap left', Icons.vertical_split_rounded),
-  proto.GestureAction.snapRight => ('Snap right', Icons.vertical_split_rounded),
-  proto.GestureAction.maximize => ('Maximise', Icons.open_in_full_rounded),
-  proto.GestureAction.minimize => ('Minimise', Icons.minimize_rounded),
-  proto.GestureAction.playPause => ('Play / pause', Icons.play_arrow_rounded),
+  proto.GestureAction.quickSettings => ('Quick settings', Icons.tune_sharp),
+  proto.GestureAction.back => ('Back', Icons.arrow_back_sharp),
+  proto.GestureAction.forward => ('Forward', Icons.arrow_forward_sharp),
+  proto.GestureAction.snapLeft => ('Snap left', Icons.vertical_split_sharp),
+  proto.GestureAction.snapRight => ('Snap right', Icons.vertical_split_sharp),
+  proto.GestureAction.maximize => ('Maximise', Icons.open_in_full_sharp),
+  proto.GestureAction.minimize => ('Minimise', Icons.minimize_sharp),
+  proto.GestureAction.playPause => ('Play / pause', Icons.play_arrow_sharp),
   proto.GestureAction.switcherOpen ||
   proto.GestureAction.switcherNext ||
   proto.GestureAction.switcherPrevious ||
   proto.GestureAction.switcherClose ||
-  proto.GestureAction.switcherCancel => (
-    'Switch apps',
-    Icons.swap_horiz_rounded,
-  ),
+  proto.GestureAction.switcherCancel => ('Switch apps', Icons.swap_horiz_sharp),
 };
 
 /// The trackpad: a touch surface feeding the [GestureEngine], drawing what
@@ -403,16 +397,13 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
         switch (phase) {
           GesturePhase.dragLocked => (
             'Holding — tap to drop',
-            Icons.pan_tool_rounded,
+            Icons.pan_tool_sharp,
           ),
-          GesturePhase.dragging => ('Dragging', Icons.pan_tool_rounded),
-          _ when engine.dragArmed => (
-            'Move to drag',
-            Icons.pan_tool_alt_rounded,
-          ),
+          GesturePhase.dragging => ('Dragging', Icons.pan_tool_sharp),
+          _ when engine.dragArmed => ('Move to drag', Icons.pan_tool_alt_sharp),
           _ when _leftLatched => (
             'Left button held — tap Left to release',
-            Icons.pan_tool_rounded,
+            Icons.pan_tool_sharp,
           ),
           _ => null,
         };
@@ -477,19 +468,36 @@ class _Ripple {
   static const life = Duration(milliseconds: 380);
 }
 
-/// A faint dot grid: texture without noise. Painted once.
+/// A measurement grid: fine lines every 22 px, stronger every fourth.
+/// Painted once.
 class _GridPainter extends CustomPainter {
   const _GridPainter();
 
-  static final _dot = Paint()..color = const Color(0x14FFFFFF);
+  static final _minor = Paint()
+    ..color = MColors.grid
+    ..strokeWidth = 1;
+  static final _major = Paint()
+    ..color = MColors.border
+    ..strokeWidth = 1;
 
   @override
   void paint(Canvas canvas, Size size) {
     const gap = 22.0;
+    var i = 0;
+    for (var x = gap; x < size.width; x += gap) {
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        ++i % 4 == 0 ? _major : _minor,
+      );
+    }
+    i = 0;
     for (var y = gap; y < size.height; y += gap) {
-      for (var x = gap; x < size.width; x += gap) {
-        canvas.drawCircle(Offset(x, y), 1.1, _dot);
-      }
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        ++i % 4 == 0 ? _major : _minor,
+      );
     }
   }
 
@@ -509,13 +517,17 @@ class _TouchPainter extends CustomPainter {
 
   static final _ring = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.5
-    ..color = MColors.accent.withValues(alpha: 0.7);
+    ..strokeWidth = 2
+    ..color = MColors.accent;
+  static final _fill = Paint()..color = MColors.accent.withValues(alpha: 0.14);
+  static final _cross = Paint()
+    ..color = MColors.accent.withValues(alpha: 0.35)
+    ..strokeWidth = 1;
   static final _ignored = Paint()
     ..color = MColors.textMuted.withValues(alpha: 0.18);
   static final _rail = Paint()
     ..color = MColors.accent.withValues(alpha: 0.5)
-    ..strokeCap = StrokeCap.round
+    ..strokeCap = StrokeCap.butt
     ..strokeWidth = 4;
   static final _pinch = Paint()
     ..style = PaintingStyle.stroke
@@ -530,19 +542,26 @@ class _TouchPainter extends CustomPainter {
     // Ignored contacts (palms, resting thumbs) are shown, dimly, so it is
     // clear why they are not doing anything.
     for (final t in touches.where((t) => !t.active)) {
-      canvas.drawCircle(t.position, 30, _ignored);
+      canvas.drawRect(
+        Rect.fromCenter(center: t.position, width: 52, height: 52),
+        _ignored,
+      );
     }
 
     for (final t in active) {
-      final glow = Paint()
-        ..shader = RadialGradient(
-          colors: [
-            MColors.accent.withValues(alpha: 0.38),
-            MColors.accent.withValues(alpha: 0),
-          ],
-        ).createShader(Rect.fromCircle(center: t.position, radius: 46));
-      canvas.drawCircle(t.position, 46, glow);
-      canvas.drawCircle(t.position, 20, _ring);
+      // A crosshair through the whole pad, and a square on the finger.
+      final p = t.position;
+      canvas
+        ..drawLine(Offset(p.dx, 0), Offset(p.dx, size.height), _cross)
+        ..drawLine(Offset(0, p.dy), Offset(size.width, p.dy), _cross);
+      final box = Rect.fromCenter(center: p, width: 44, height: 44);
+      canvas
+        ..drawRect(box, _fill)
+        ..drawRect(box, _ring)
+        ..drawRect(
+          Rect.fromCenter(center: p, width: 6, height: 6),
+          Paint()..color = MColors.accent,
+        );
     }
 
     if (active.length >= 2) {
@@ -570,7 +589,10 @@ class _TouchPainter extends CustomPainter {
           for (final t in active) {
             spread = math.max(spread, (t.position - c).distance);
           }
-          canvas.drawCircle(c, spread, _pinch);
+          canvas.drawRect(
+            Rect.fromCenter(center: c, width: spread * 2, height: spread * 2),
+            _pinch,
+          );
         case GesturePhase.swiping:
           _arrow(canvas, c, engine.swipeDirection);
         default:
@@ -584,9 +606,9 @@ class _TouchPainter extends CustomPainter {
           (now.difference(r.born).inMicroseconds / _Ripple.life.inMicroseconds)
               .clamp(0.0, 1.0);
       final eased = Curves.easeOutCubic.transform(t);
-      canvas.drawCircle(
-        r.at,
-        14 + 34 * eased + (r.fingers - 1) * 8 * eased,
+      final side = 2 * (14 + 34 * eased + (r.fingers - 1) * 8 * eased);
+      canvas.drawRect(
+        Rect.fromCenter(center: r.at, width: side, height: side),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5 * (1 - t) + 0.5
@@ -598,9 +620,9 @@ class _TouchPainter extends CustomPainter {
   void _arrow(Canvas canvas, Offset at, Offset direction) {
     if (direction == Offset.zero) return;
     final paint = Paint()
-      ..color = MColors.accent.withValues(alpha: 0.6)
+      ..color = MColors.accent
       ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round
+      ..strokeCap = StrokeCap.square
       ..style = PaintingStyle.stroke;
     final tip = at + direction * 70;
     canvas.drawLine(at + direction * 20, tip, paint);
@@ -703,7 +725,7 @@ class _MouseButton extends StatelessWidget {
           ),
         ),
         child: Text(
-          label,
+          label.toUpperCase(),
           style: MType.button.copyWith(
             fontSize: compact ? 13 : 14,
             color: active ? MColors.accent : MColors.textSecondary,

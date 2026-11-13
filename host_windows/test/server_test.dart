@@ -514,6 +514,48 @@ void main() {
       expect(input.naturalScrolling, isFalse);
     });
 
+    test(
+      'the Claude remote lists windows and never acts without a target',
+      () async {
+        final (socket, frames, _) = await control(await pairByQr());
+        socket.add(
+          proto.Codec.encodeClient(
+            const proto.ClaudeCommand(proto.ClaudeAction.list),
+          ),
+        );
+        expect(await frames.next, isA<proto.ClaudeWindows>());
+
+        // A window id the host never handed out is refused, not acted on.
+        socket.add(
+          proto.Codec.encodeClient(
+            const proto.ClaudeCommand(
+              proto.ClaudeAction.approve,
+              windowId: '987654321',
+            ),
+          ),
+        );
+        expect(await frames.next, isA<proto.HostError>());
+      },
+    );
+
+    test('the gamepad needs the pointer permission', () async {
+      final token = await pairByQr();
+      await server.setPermission(
+        server.store.devices.single,
+        Permission.pointer,
+        allowed: false,
+      );
+      final (socket, frames, _) = await control(token);
+      socket.add(
+        proto.Codec.encodeGamepad(
+          const proto.GamepadState(buttons: proto.GamepadState.a),
+        ),
+      );
+      socket.add(proto.Codec.encodeClient(const proto.Ping(9)));
+      expect(await frames.next, isA<proto.Pong>());
+      expect(input.heldButtons, isEmpty);
+    });
+
     test('oversized text is refused', () async {
       final (socket, frames, _) = await control(await pairByQr());
       socket.add(proto.Codec.encodeClient(proto.TypeText('a' * 2001)));

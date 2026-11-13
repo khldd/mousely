@@ -194,7 +194,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
       const MSectionLabel('Add a PC'),
       MButton(
         label: _pairing ? 'Pairing…' : 'Scan the code on your PC',
-        icon: Icons.qr_code_scanner_rounded,
+        icon: Icons.qr_code_scanner_sharp,
         kind: MButtonKind.primary,
         height: 56,
         busy: _pairing,
@@ -225,7 +225,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
       ],
       MButton(
         label: 'Type a code instead',
-        icon: Icons.dialpad_rounded,
+        icon: Icons.dialpad_sharp,
         kind: MButtonKind.ghost,
         height: 48,
         onPressed: _typeCodeManually,
@@ -263,7 +263,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           ? MBannerKind.warning
           : MBannerKind.error,
       icon: link.failure == LinkFailure.identityChanged
-          ? Icons.gpp_maybe_rounded
+          ? Icons.gpp_maybe_sharp
           : null,
       title: host == null ? null : 'Could not connect to ${host.hostName}',
       message: link.message ?? 'Could not connect.',
@@ -381,9 +381,9 @@ class _RadarPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     for (var i = 0; i < 3; i++) {
       final p = (t + i / 3) % 1;
-      canvas.drawCircle(
-        center,
-        34 + p * 56,
+      final side = 2 * (34 + p * 56);
+      canvas.drawRect(
+        Rect.fromCenter(center: center, width: side, height: side),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5
@@ -412,7 +412,7 @@ class _HowTo extends StatelessWidget {
             alignment: Alignment.center,
             decoration: const BoxDecoration(
               color: MColors.surfaceTop,
-              shape: BoxShape.circle,
+              shape: BoxShape.rectangle,
             ),
             child: Text(
               '$n',
@@ -499,7 +499,7 @@ class _HostTile extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               MIconTile(
-                Icons.desktop_windows_rounded,
+                Icons.desktop_windows_sharp,
                 color: online ? MColors.accent : MColors.textMuted,
                 size: 44,
               ),
@@ -538,10 +538,7 @@ class _HostTile extends StatelessWidget {
           else if (onForget != null)
             PopupMenuButton<void>(
               tooltip: 'More',
-              icon: const Icon(
-                Icons.more_vert_rounded,
-                color: MColors.textMuted,
-              ),
+              icon: const Icon(Icons.more_vert_sharp, color: MColors.textMuted),
               itemBuilder: (_) => [
                 PopupMenuItem(
                   onTap: onForget,
@@ -552,10 +549,7 @@ class _HostTile extends StatelessWidget {
           else
             const Padding(
               padding: EdgeInsets.only(right: MSpace.sm),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                color: MColors.textMuted,
-              ),
+              child: Icon(Icons.chevron_right_sharp, color: MColors.textMuted),
             ),
         ],
       ),

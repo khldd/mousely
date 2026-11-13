@@ -1,5 +1,7 @@
 import 'enums.dart';
 
+part 'remotes.dart';
+
 /// Bumped whenever the wire format changes incompatibly. The host refuses
 /// connections from a client with a different major version.
 const int protocolVersion = 2;
@@ -39,6 +41,9 @@ sealed class ClientMessage {
       'gst' => GestureCommand.fromJson(j),
       'zm' => ZoomCommand.fromJson(j),
       'feel' => FeelSettings.fromJson(j),
+      'pad' => GamepadState.fromJson(j),
+      'rmt' => RemoteCommand.fromJson(j),
+      'cld' => ClaudeCommand.fromJson(j),
       _ => throw ProtocolError('unknown client frame "$t"'),
     };
   }
@@ -420,6 +425,7 @@ sealed class HostMessage {
       'kbd' => KeyboardHint.fromJson(j),
       'pong' => Pong.fromJson(j),
       'err' => HostError.fromJson(j),
+      'cldw' => ClaudeWindows.fromJson(j),
       _ => throw ProtocolError('unknown host frame "$t"'),
     };
   }
@@ -498,6 +504,7 @@ class HostState extends HostMessage {
     required this.muted,
     required this.dndEnabled,
     required this.pointerVisible,
+    this.virtualPad = false,
   });
 
   /// 0.0–1.0.
@@ -506,6 +513,10 @@ class HostState extends HostMessage {
   final bool dndEnabled;
   final bool pointerVisible;
 
+  /// True when the PC can present the gamepad as a real Xbox controller;
+  /// false means it maps buttons to keyboard keys instead.
+  final bool virtualPad;
+
   @override
   Map<String, dynamic> toJson() => {
     't': 'state',
@@ -513,6 +524,7 @@ class HostState extends HostMessage {
     'mute': muted,
     'dnd': dndEnabled,
     'ptr': pointerVisible,
+    if (virtualPad) 'pad': true,
   };
 
   factory HostState.fromJson(Map<String, dynamic> j) => HostState(
@@ -520,6 +532,7 @@ class HostState extends HostMessage {
     muted: j['mute'] as bool? ?? false,
     dndEnabled: j['dnd'] as bool? ?? false,
     pointerVisible: j['ptr'] as bool? ?? false,
+    virtualPad: j['pad'] as bool? ?? false,
   );
 }
 

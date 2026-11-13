@@ -53,17 +53,55 @@ abstract final class Codec {
   static const double maxMotionPerFrame = 32767 / _motionScale;
 
   /// Decodes a binary frame from the phone.
+  /// Binary gamepad frame tag and length:
+  /// `[3, buttons:u16, lt:u8, rt:u8, lx:i16, ly:i16, rx:i16, ry:i16]`.
+  static const int gamepadTag = 3;
+  static const int gamepadFrameLength = 13;
+
+  static Uint8List encodeGamepad(GamepadState s) {
+    final bytes = Uint8List(gamepadFrameLength);
+    ByteData.sublistView(bytes)
+      ..setUint8(0, gamepadTag)
+      ..setUint16(1, s.buttons & 0xFFFF, Endian.little)
+      ..setUint8(3, s.leftTrigger.clamp(0, 255))
+      ..setUint8(4, s.rightTrigger.clamp(0, 255))
+      ..setInt16(5, s.leftX.clamp(-32768, 32767), Endian.little)
+      ..setInt16(7, s.leftY.clamp(-32768, 32767), Endian.little)
+      ..setInt16(9, s.rightX.clamp(-32768, 32767), Endian.little)
+      ..setInt16(11, s.rightY.clamp(-32768, 32767), Endian.little);
+    return bytes;
+  }
+
+  /// Decodes a binary frame from the phone: motion or gamepad.
   static ClientMessage decodeClientBinary(List<int> raw) {
+    if (raw.isEmpty) throw ProtocolError('empty binary frame');
+    final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
+    final view = ByteData.sublistView(bytes);
+    final tag = view.getUint8(0);
+
+    if (tag == gamepadTag) {
+      if (raw.length != gamepadFrameLength) {
+        throw ProtocolError('gamepad frame has the wrong length');
+      }
+      return GamepadState(
+        buttons: view.getUint16(1, Endian.little),
+        leftTrigger: view.getUint8(3),
+        rightTrigger: view.getUint8(4),
+        leftX: view.getInt16(5, Endian.little),
+        leftY: view.getInt16(7, Endian.little),
+        rightX: view.getInt16(9, Endian.little),
+        rightY: view.getInt16(11, Endian.little),
+      );
+    }
+
     if (raw.length != motionFrameLength) {
       throw ProtocolError('binary frame has the wrong length');
     }
-    final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
-    final view = ByteData.sublistView(bytes);
     final dx = view.getInt16(1, Endian.little) / _motionScale;
     final dy = view.getInt16(3, Endian.little) / _motionScale;
     final tenths = view.getUint16(5, Endian.little);
     final interval = tenths == 0 ? null : Duration(microseconds: tenths * 100);
-    return switch (view.getUint8(0)) {
+    return switch (tag) {
       motionMove => MouseMove(dx, dy, interval: interval),
       motionScroll => ScrollCommand(dx, dy, interval: interval),
       _ => throw ProtocolError('unknown binary frame'),

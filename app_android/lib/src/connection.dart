@@ -120,6 +120,11 @@ class MouselyLink extends ChangeNotifier {
   /// Pairing progress, for the pairing screens.
   final ValueNotifier<PairStage> pairStage = ValueNotifier(PairStage.idle);
 
+  /// The Claude windows open on the PC, refreshed while the Claude tab is
+  /// showing.
+  final ValueNotifier<List<proto.ClaudeWindowInfo>> claudeWindows =
+      ValueNotifier(const []);
+
   /// Raised when the PC reports that a click landed on (or left) a text field,
   /// so the UI can bring its keyboard up without a second tap.
   void Function(bool textFieldFocused)? onKeyboardHint;
@@ -544,6 +549,8 @@ class MouselyLink extends ChangeNotifier {
       case proto.HostError():
         this.message = message.message;
         notifyListeners();
+      case proto.ClaudeWindows():
+        claudeWindows.value = message.windows;
       case proto.Welcome():
       case proto.PairPending():
       case proto.PairFailed():
@@ -904,6 +911,39 @@ class MouselyLink extends ChangeNotifier {
 
   void key(proto.SpecialKey key) => _sendDiscrete(proto.KeyPress(key));
 
+  /// The gamepad. Only changes are sent; the gamepad screen keeps calling
+  /// this every frame while a stick or trigger is held, which re-sends the
+  /// state so the PC knows the phone is still there.
+  proto.GamepadState _lastPad = const proto.GamepadState();
+
+  void gamepad(proto.GamepadState state, {bool force = false}) {
+    if (!connected) return;
+    if (!force && state == _lastPad) return;
+    _lastPad = state;
+    _sendRaw(proto.Codec.encodeGamepad(state));
+  }
+
+  void remote(proto.RemoteAction action) =>
+      _sendDiscrete(proto.RemoteCommand(action));
+
+  void claude(proto.ClaudeAction action, {String? windowId, String? text}) {
+    if (text != null && text.length > 1500) {
+      // The PC accepts long prompts in pieces; type the rest, then send.
+      for (var i = 0; i < text.length; i += 1500) {
+        final last = i + 1500 >= text.length;
+        _sendDiscrete(
+          proto.ClaudeCommand(
+            last ? action : proto.ClaudeAction.type,
+            windowId: windowId,
+            text: text.substring(i, last ? text.length : i + 1500),
+          ),
+        );
+      }
+      return;
+    }
+    _sendDiscrete(proto.ClaudeCommand(action, windowId: windowId, text: text));
+  }
+
   void gesture(proto.GestureAction action) =>
       _sendDiscrete(proto.GestureCommand(action));
 
@@ -955,6 +995,7 @@ class MouselyLink extends ChangeNotifier {
     _volumeTimer?.cancel();
     unawaited(_teardown());
     latencyMs.dispose();
+    claudeWindows.dispose();
     pairStage.dispose();
     super.dispose();
   }
