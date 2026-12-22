@@ -7,6 +7,20 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // One host per user. A second copy cannot listen on the port the first
+  // holds, so it would show a pairing code no phone can reach. Bring the
+  // running one forward instead. The mutex is released when this process
+  // exits, however it exits.
+  ::CreateMutexW(nullptr, TRUE, L"Local\\MouselyHostSingleInstance");
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (HWND existing = ::FindWindowW(nullptr, L"Mousely Host")) {
+      ::ShowWindow(existing, SW_SHOW);
+      ::ShowWindow(existing, SW_RESTORE);
+      ::SetForegroundWindow(existing);
+    }
+    return EXIT_SUCCESS;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {

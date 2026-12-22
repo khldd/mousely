@@ -207,10 +207,11 @@ class TrackpadSurfaceState extends State<TrackpadSurface>
   // Touch input
   // -------------------------------------------------------------------------
 
-  /// Contact size in logical pixels, for palm rejection. Android reports it
-  /// in physical pixels on some devices and 0 on others; 0 simply means
-  /// "no palm information".
-  double _radius(PointerEvent e) => e.radiusMajor;
+  /// Contact radius in logical pixels, for palm rejection. Despite its name,
+  /// Flutter fills `radiusMajor` on Android with `MotionEvent.getToolMajor`,
+  /// which is the contact's full length, not its radius; halve it. Some
+  /// devices report 0, which simply means "no palm information".
+  double _radius(PointerEvent e) => e.radiusMajor / 2;
 
   void _onDown(PointerDownEvent e) {
     if (e.kind == PointerDeviceKind.mouse) return;

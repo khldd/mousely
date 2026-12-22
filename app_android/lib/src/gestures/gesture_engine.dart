@@ -32,11 +32,13 @@ enum PalmRejection {
   const PalmRejection(this.label);
   final String label;
 
-  /// Contact radius, in logical pixels, above which a touch is a palm.
+  /// Contact radius, in logical pixels, above which a touch is a palm. A
+  /// flat fingertip, as used for three and four finger gestures, reaches
+  /// about 30; a palm is well beyond 40.
   double get radius => switch (this) {
     PalmRejection.off => double.infinity,
-    PalmRejection.normal => 30,
-    PalmRejection.strong => 22,
+    PalmRejection.normal => 40,
+    PalmRejection.strong => 32,
   };
 }
 
@@ -182,6 +184,9 @@ class TouchPoint {
   Offset position;
   double radius = 0;
   bool palm = false;
+
+  /// Where this finger was when the current set of fingers last changed.
+  Offset setStart = Offset.zero;
   bool resting = false;
   double travel = 0;
 
@@ -289,6 +294,17 @@ class GestureEngine {
   static const _threeFingerDragGrace = Duration(milliseconds: 350);
   static const _dragLockTimeout = Duration(milliseconds: 1500);
 
+  /// Fingers rarely land together. One that lands this soon after the first
+  /// joins the gesture even if the earlier fingers already started pointing
+  /// or scrolling, so a quick three-finger swipe is not taken for a scroll.
+  static const _joinWindow = Duration(milliseconds: 250);
+
+  /// How long a multi-finger touch waits after its newest finger lands
+  /// before deciding, in case another is on its way. Nothing is lost: the
+  /// decision is made on the distance covered since the set formed.
+  static const _settle = Duration(milliseconds: 40);
+  Duration _lastLandedAt = Duration.zero;
+
   // -------------------------------------------------------------------------
   // Input
   // -------------------------------------------------------------------------
@@ -333,6 +349,15 @@ class GestureEngine {
       _suppressTap = false;
     }
 
+    if (contact.active) _lastLandedAt = time;
+    if (contact.active && _canJoin(time)) {
+      // A late finger of a multi-finger gesture: decide again with it.
+      _discardHeld();
+      _phase = GesturePhase.undecided;
+      _undecidedTravel = Offset.zero;
+      _scrollSamples.clear();
+    }
+
     _maxFingers = math.max(_maxFingers, _active.length);
     _reanchor();
     _armLongPress();
@@ -348,7 +373,13 @@ class GestureEngine {
       ..position = position
       ..travel = math.max(contact.travel, (position - contact.start).distance);
     if (radius > contact.radius) contact.radius = radius;
-    if (!contact.palm && contact.radius > config.palmRejection.radius) {
+    // A contact growing into a palm is only dropped before the gesture is
+    // decided. Mid-gesture, fingers flatten as they slide; dropping one
+    // would turn a three-finger swipe into a scroll halfway through.
+    if (!contact.palm &&
+        _phase == GesturePhase.undecided &&
+        !_committed &&
+        contact.radius > config.palmRejection.radius) {
       contact.palm = true;
     }
 
@@ -504,9 +535,12 @@ class GestureEngine {
   void _maybeTap(Duration time, Offset position) {
     final fingers = _maxFingers;
     final duration = time - _sequenceStart;
-    final limit = fingers <= 1
-        ? config.tapTimeout
-        : config.tapTimeout + const Duration(milliseconds: 100);
+    // More fingers take longer to land and lift together.
+    final limit = switch (fingers) {
+      <= 1 => config.tapTimeout,
+      2 => config.tapTimeout + const Duration(milliseconds: 100),
+      _ => config.tapTimeout + const Duration(milliseconds: 200),
+    };
 
     if (_buttonHeld) {
       // A tap during drag lock drops what is being dragged.
@@ -549,7 +583,11 @@ class GestureEngine {
   // -------------------------------------------------------------------------
 
   void _classify(List<TouchPoint> active, Offset centroid, Duration time) {
-    final n = active.length;
+    // Phones lose contacts: a finger of a three-finger swipe that slips off
+    // before the swipe is recognised still counts.
+    final n = active.length >= 2
+        ? math.max(active.length, _maxFingers)
+        : active.length;
     final held = time - _sequenceStart;
 
     if (n == 1 || config.pointerOnly) {
@@ -574,7 +612,13 @@ class GestureEngine {
       return;
     }
 
-    if (active.every((c) => c.travel <= config.tapSlop)) return;
+    // Measured since this set of fingers formed, so fingers that moved
+    // before a late one landed do not decide the gesture on their own.
+    if (time - _lastLandedAt < _settle) return;
+    final slop = n >= 3 ? config.tapSlop * 1.5 : config.tapSlop;
+    if (active.every((c) => (c.position - c.setStart).distance <= slop)) {
+      return;
+    }
     _commit();
 
     if (n == 2) {
@@ -583,10 +627,12 @@ class GestureEngine {
       if (spreadChange > translation.distance * 1.2 &&
           spreadChange > config.tapSlop) {
         _phase = GesturePhase.pinching;
-        _lastSpread = _spread(active);
         sink.feedback(
           GestureFeedback(FeedbackKind.pinchStart, centroid, fingers: 2),
         );
+        // Zoom by everything spread so far, not just from here on.
+        _lastSpread = _setStartSpread;
+        _pinch(active);
         return;
       }
 
@@ -854,6 +900,9 @@ class GestureEngine {
       if (_swipeAxis == _Axis.horizontal &&
           _swipeMode == HorizontalSwipe.appSwitcher) {
         _openSwitcher(centroid);
+        // Step from where the swipe crossed the slop, so travel covered
+        // before it was recognised still counts.
+        _switcherAnchor = _swipeStart.dx + _swipeSlop * travel.dx.sign;
       }
     }
 
@@ -965,14 +1014,33 @@ class GestureEngine {
 
   void _reanchor() {
     final active = _active;
+    final hadAnchor = _anchorIds.isNotEmpty;
+    final previous = _anchor;
     _anchorIds = {for (final c in active) c.id};
     _anchor = active.isEmpty ? Offset.zero : _centroid(active);
+    for (final c in active) {
+      c.setStart = c.position;
+    }
     _setStartCentroid = _anchor;
     _setStartSpread = _spread(active);
     _lastSpread = _setStartSpread;
-    if (_phase == GesturePhase.swiping) _swipeStart = _anchor;
-    if (_switcherOpen) _switcherAnchor = _anchor.dx;
+    if (active.isEmpty || !hadAnchor) return;
+    // A finger landing or lifting moves the centre without the hand moving.
+    // Shift the swipe's reference points by that jump, so progress made so
+    // far is kept rather than starting over.
+    final jump = _anchor - previous;
+    if (_phase == GesturePhase.swiping) _swipeStart += jump;
+    if (_switcherOpen) _switcherAnchor += jump.dx;
   }
+
+  bool _canJoin(Duration time) =>
+      !_buttonHeld &&
+      !_dragArmed &&
+      !config.pointerOnly &&
+      time - _sequenceStart <= _joinWindow &&
+      (_phase == GesturePhase.pointing ||
+          _phase == GesturePhase.scrolling ||
+          _phase == GesturePhase.pinching);
 
   static Offset _centroid(List<TouchPoint> points) {
     var sum = Offset.zero;

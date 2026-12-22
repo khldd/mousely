@@ -4,12 +4,84 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Build
 import android.net.wifi.WifiManager
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+    private var latencyLock: WifiManager.WifiLock? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        preferFastestRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        acquireLatencyLock()
+    }
+
+    override fun onPause() {
+        releaseLatencyLock()
+        super.onPause()
+    }
+
+    /**
+     * Wi-Fi power saving lets the phone's radio doze between beacons and
+     * deliver small packets in bunches, which is what makes a remote mouse
+     * stutter. A low-latency lock keeps the radio awake. Android only honours
+     * it while the app is in front with the screen on, and it is released
+     * whenever the app goes to the background.
+     */
+    private fun acquireLatencyLock() {
+        if (latencyLock?.isHeld == true) return
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            ?: return
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            @Suppress("DEPRECATION")
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        latencyLock = try {
+            wifi.createWifiLock(mode, "mousely-latency").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    private fun releaseLatencyLock() {
+        latencyLock?.let { if (it.isHeld) it.release() }
+        latencyLock = null
+    }
+
+    /**
+     * Touches are sampled once per display frame. Many phones run apps at
+     * 60 Hz unless they ask for more, so ask for the fastest mode at the
+     * current resolution.
+     */
+    private fun preferFastestRefreshRate() {
+        val win = window ?: return
+        @Suppress("DEPRECATION")
+        val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) this.display
+            else win.windowManager.defaultDisplay) ?: return
+        val current = display.mode
+        val best = display.supportedModes
+            .filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (best.modeId == current.modeId) return
+        val attrs = win.attributes
+        attrs.preferredDisplayModeId = best.modeId
+        win.attributes = attrs
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -74,6 +146,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         releaseLock()
+        releaseLatencyLock()
         super.onDestroy()
     }
 }

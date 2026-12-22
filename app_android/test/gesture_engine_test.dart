@@ -339,6 +339,116 @@ void main() {
       });
     });
 
+    test('fingers landing one after another still make a swipe', () {
+      _run((s) {
+        // A quick swipe: the first two fingers are already moving (and past
+        // the tap slop) before the third lands.
+        s.down(1, 140, 300);
+        s.wait(8);
+        s.move(1, 140, 285);
+        s.down(2, 180, 285);
+        s.wait(8);
+        s.move(1, 140, 270);
+        s.move(2, 180, 270);
+        s.down(3, 220, 270);
+        for (var step = 1; step <= 10; step++) {
+          s.wait(10);
+          s.move(1, 140, 270.0 - step * 15);
+          s.move(2, 180, 270.0 - step * 15);
+          s.move(3, 220, 270.0 - step * 15);
+        }
+        s.up(1);
+        s.up(2);
+        s.up(3);
+        expect(s.sink.actions, [proto.GestureAction.taskView]);
+        expect(s.sink.scrolled, Offset.zero);
+      });
+    });
+
+    test('a finger that flattens mid-swipe is not dropped as a palm', () {
+      _run((s) {
+        for (var i = 1; i <= 3; i++) {
+          s.down(i, 100.0 + i * 40, 300, radius: 20);
+        }
+        for (var step = 1; step <= 10; step++) {
+          s.wait(10);
+          for (var i = 1; i <= 3; i++) {
+            s.move(
+              i,
+              100.0 + i * 40,
+              300.0 - step * 15,
+              radius: 20.0 + step * 4,
+            );
+          }
+        }
+        for (var i = 1; i <= 3; i++) {
+          s.up(i);
+        }
+        expect(s.sink.actions, [proto.GestureAction.taskView]);
+        expect(s.sink.scrolled, Offset.zero);
+      });
+    });
+
+    test('a finger slipping off early still counts towards a swipe', () {
+      _run((s) {
+        for (var i = 1; i <= 3; i++) {
+          s.down(i, 100.0 + i * 40, 300);
+        }
+        s.wait(20);
+        s.up(3);
+        for (var step = 1; step <= 10; step++) {
+          s.wait(10);
+          s.move(1, 140, 300.0 + step * 15);
+          s.move(2, 180, 300.0 + step * 15);
+        }
+        s.up(1);
+        s.up(2);
+        expect(s.sink.actions, [proto.GestureAction.showDesktop]);
+        expect(s.sink.scrolled, Offset.zero);
+      });
+    });
+
+    test('lifting a finger mid-swipe keeps the progress made', () {
+      _run((s) {
+        for (var i = 1; i <= 3; i++) {
+          s.down(i, 100.0 + i * 40, 300);
+        }
+        for (var step = 1; step <= 5; step++) {
+          s.wait(10);
+          for (var i = 1; i <= 3; i++) {
+            s.move(i, 100.0 + i * 40, 300.0 - step * 12);
+          }
+        }
+        // 60 px up so far; one finger lifts, the others go 20 px further.
+        s.up(3);
+        s.wait(10);
+        s.move(1, 140, 220);
+        s.move(2, 180, 220);
+        s.up(1);
+        s.up(2);
+        expect(s.sink.actions, [proto.GestureAction.taskView]);
+      });
+    });
+
+    test('a slightly wobbly three-finger tap is still a middle click', () {
+      _run((s) {
+        s.down(1, 100, 100);
+        s.wait(20);
+        s.down(2, 140, 100);
+        s.wait(20);
+        s.down(3, 180, 100);
+        s.wait(100);
+        s.move(1, 108, 106);
+        s.move(2, 147, 94);
+        s.move(3, 190, 104);
+        s.wait(120);
+        s.up(1);
+        s.up(2);
+        s.up(3);
+        expect(s.sink.clicks, [proto.MouseButton.middle]);
+      });
+    });
+
     test('three-finger drag, when chosen, drags instead', () {
       _run((s) {
         s.engine.config.threeFingerDrag = true;
@@ -556,7 +666,8 @@ class _Script {
   void down(int id, double x, double y, {double radius = 6}) =>
       engine.down(id, Offset(x, y), t, radius: radius);
 
-  void move(int id, double x, double y) => engine.move(id, Offset(x, y), t);
+  void move(int id, double x, double y, {double radius = 6}) =>
+      engine.move(id, Offset(x, y), t, radius: radius);
 
   void up(int id) => engine.up(id, t);
 }
